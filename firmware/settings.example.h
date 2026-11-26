@@ -1,0 +1,14 @@
+#pragma once
+
+#include "departures.h"
+
+constexpr char WIFI_SSID[] = "your-wifi";
+constexpr char WIFI_PASSWORD[] = "your-password";
+constexpr char TIME_ZONE[] = "CET-1CEST,M3.5.0,M10.5.0/3";
+constexpr unsigned REFRESH_SECONDS = 60;
+constexpr bool SHOW_COUNTDOWNS = true;
+
+constexpr Stop STOPS[] = {
+  {"de-DELFI_de:13003:750:1:2", "Doberaner Platz", 4},
+  {"de-DELFI_de:09564:546:12:11", "Widhalmstraße", 7},
+};

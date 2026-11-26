@@ -1,0 +1,253 @@
+#include <HTTPClient.h>
+#include <NetworkClientSecure.h>
+#include <TFT_eSPI.h>
+#include <WiFi.h>
+#include <utility>
+
+#include "departures.h"
+#include "settings.h"
+
+constexpr size_t STOP_COUNT = sizeof(STOPS) / sizeof(STOPS[0]);
+static_assert(STOP_COUNT >= 1 && STOP_COUNT <= 4, "Configure 1 to 4 stops.");
+static_assert(REFRESH_SECONDS >= 60 && REFRESH_SECONDS <= 86400);
+constexpr time_t CLOCK_SET = 1704067200;  // SNTP must replace the boot-time epoch.
+constexpr char USER_AGENT[] = "fabart/0.1 (+https://github.com/pixelcmtd)";
+EPaper display;
+
+struct ResponseReader {
+  Stream &stream;
+  size_t remaining = 64 * 1024;
+  unsigned long started = millis();
+
+  size_t readBytes(char *buffer, size_t length) {
+    if (millis() - started >= 8000) {
+      return 0;
+    }
+    size_t count = stream.readBytes(buffer, std::min(length, remaining));
+    remaining -= count;
+    return count;
+  }
+
+  int read() {
+    char byte;
+    return readBytes(&byte, 1) == 1 ? static_cast<unsigned char>(byte) : -1;
+  }
+};
+
+bool fetchDepartures(const Stop &stop, std::vector<Departure> &departures) {
+  String url = "https://api.transitous.org/api/v6/stoptimes?n=12&stopId=";
+  for (auto p = stop.id; *p; ++p) {
+    const unsigned char c = *p;
+    if (isalnum(c) || strchr("-._~:", c)) {
+      url += static_cast<char>(c);
+    } else {
+      char escaped[4];
+      snprintf(escaped, sizeof(escaped), "%%%02X", c);
+      url += escaped;
+    }
+  }
+
+  NetworkClientSecure tls;
+  tls.useBuiltinCACertBundle();
+  tls.setHandshakeTimeout(5);
+  HTTPClient http;
+  http.setConnectTimeout(3000);
+  http.setTimeout(5000);
+  http.setUserAgent(USER_AGENT);
+  http.useHTTP10();  // Let ArduinoJson read the response without chunk framing.
+  if (!http.begin(tls, url)) {
+    return false;
+  }
+  const int status = http.GET();
+  if (status != HTTP_CODE_OK) {
+    Serial.printf("%s: HTTP %d\n", stop.label, status);
+    return false;
+  }
+
+  auto *stream = http.getStreamPtr();
+  if (!stream) {
+    return false;
+  }
+  stream->setTimeout(2500);
+  ResponseReader input{*stream};
+  const bool ok = readDepartures(input, departures);
+  if (!ok) {
+    Serial.printf("%s: invalid departure response\n", stop.label);
+  }
+  return ok;
+}
+
+uint8_t bitmapGlyph(uint16_t code) {
+  if (code >= ' ' && code <= '~') {
+    return code;
+  }
+  // The built-in bitmap font indexes glyphs by CP437 byte.
+  // shortcut: only the listed non-ASCII glyphs are supported, use a Unicode font for more scripts.
+  static constexpr std::pair<char16_t, uint8_t> glyphs[] = {
+    {u'Ç', 0x80}, {u'ü', 0x81}, {u'é', 0x82}, {u'â', 0x83},
+    {u'ä', 0x84}, {u'à', 0x85}, {u'å', 0x86}, {u'ç', 0x87},
+    {u'ê', 0x88}, {u'ë', 0x89}, {u'è', 0x8A}, {u'ï', 0x8B},
+    {u'î', 0x8C}, {u'ì', 0x8D}, {u'Ä', 0x8E}, {u'Å', 0x8F},
+    {u'É', 0x90}, {u'æ', 0x91}, {u'Æ', 0x92}, {u'ô', 0x93},
+    {u'ö', 0x94}, {u'ò', 0x95}, {u'û', 0x96}, {u'ù', 0x97},
+    {u'ÿ', 0x98}, {u'Ö', 0x99}, {u'Ü', 0x9A}, {u'¢', 0x9B},
+    {u'£', 0x9C}, {u'¥', 0x9D}, {u'₧', 0x9E}, {u'ƒ', 0x9F},
+    {u'á', 0xA0}, {u'í', 0xA1}, {u'ó', 0xA2}, {u'ú', 0xA3},
+    {u'ñ', 0xA4}, {u'Ñ', 0xA5}, {u'ª', 0xA6}, {u'º', 0xA7},
+    {u'¿', 0xA8}, {u'⌐', 0xA9}, {u'¬', 0xAA}, {u'½', 0xAB},
+    {u'¼', 0xAC}, {u'¡', 0xAD}, {u'«', 0xAE}, {u'»', 0xAF},
+    {u'ß', 0xE1},
+  };
+  for (const auto &[unicode, glyph] : glyphs) {
+    if (unicode == code) {
+      return glyph;
+    }
+  }
+  return '?';
+}
+
+void drawText(int x, int y, const char *text, uint8_t scale, int width,
+              bool right = false, bool inverted = false) {
+  uint8_t glyphs[64];
+  const int advance = 6 * scale;
+  const auto limit = std::min<size_t>(width / advance, sizeof(glyphs));
+  const uint16_t length = strnlen(text, UINT16_MAX);
+  uint16_t offset = 0;
+  size_t count = 0;
+  while (offset < length && count < limit) {
+    uint16_t code = display.decodeUTF8(reinterpret_cast<uint8_t *>(const_cast<char *>(text)),
+                                       &offset, length - offset);
+    glyphs[count++] = bitmapGlyph(code);
+  }
+  if (offset < length && count >= 3) {
+    std::fill_n(glyphs + count - 3, 3, '.');
+  }
+  if (right) {
+    x -= count * advance;
+  }
+  const uint32_t foreground = inverted ? TFT_WHITE : TFT_BLACK;
+  const uint32_t background = inverted ? TFT_BLACK : TFT_WHITE;
+  for (size_t i = 0; i < count; ++i) {
+    display.drawChar(x, y, glyphs[i], foreground, background, scale);
+    x += advance;
+  }
+}
+
+void drawDepartures(const Stop &stop, int top, int rowLimit, time_t now,
+                    const std::vector<Departure> &departures, bool ok) {
+  display.fillRect(24, top, 752, 34, TFT_BLACK);
+  drawText(36, top + 5, stop.label, 3, 520, false, true);
+  char walk[32];
+  snprintf(walk, sizeof(walk), "%u min zu Fuß", stop.walkMinutes);
+  drawText(764, top + 9, walk, 2, 195, true, true);
+  if (!ok) {
+    drawText(36, top + 41, "Daten gerade nicht verfügbar", 3, 728);
+    return;
+  }
+
+  int count = 0;
+  for (const auto &departure : departures) {
+    if (departure.at < now) {
+      continue;
+    }
+    const int y = top + 41 + 32 * count;
+    if (count) {
+      display.drawFastHLine(34, y - 5, 732, TFT_BLACK);
+    }
+    drawText(36, y, departure.line.c_str(), 3, 90);
+    drawText(126, y, departure.destination.c_str(), 3, 374);
+    drawText(615, y + 4, departure.live ? "Live" : "Plan", 2, 48, true);
+
+    char label[24];
+    if (SHOW_COUNTDOWNS) {
+      const time_t seconds = departure.at - now;
+      const auto minutes = static_cast<long>((seconds + 59) / 60);
+      if (seconds) {
+        snprintf(label, sizeof(label), "in %ld min", minutes);
+      } else {
+        strcpy(label, "jetzt");
+      }
+      if (seconds < static_cast<time_t>(stop.walkMinutes) * 60) {
+        display.drawString("zu knapp", 561, y + 4, 2);
+      }
+    } else {
+      struct tm local;
+      localtime_r(&departure.at, &local);
+      strftime(label, sizeof(label), "%H:%M", &local);
+    }
+    display.drawString(label, 764, y - 1, 4);
+    if (++count == rowLimit) {
+      break;
+    }
+  }
+  if (!count) {
+    drawText(36, top + 41, "Keine kommenden Abfahrten", 3, 728);
+  }
+}
+
+void refreshBoard() {
+  const bool connected = WiFi.status() == WL_CONNECTED;
+  if (connected) {
+    const unsigned long started = millis();
+    while (time(nullptr) < CLOCK_SET && millis() - started < 6000) {
+      delay(100);
+    }
+  }
+
+  std::vector<Departure> departures[STOP_COUNT];
+  bool available[STOP_COUNT]{};
+  const bool clockReady = time(nullptr) >= CLOCK_SET;
+  if (connected && clockReady) {
+    for (size_t i = 0; i < STOP_COUNT; ++i) {
+      available[i] = fetchDepartures(STOPS[i], departures[i]);
+    }
+  }
+
+  display.fillSprite(TFT_WHITE);
+  drawText(24, 20, "Abfahrten", 4, 350);
+  if (!connected || !clockReady) {
+    drawText(24, 105, connected ? "Warte auf Uhrzeit (NTP)" : "Warte auf WLAN", 3, 752);
+  } else {
+    const time_t now = time(nullptr);
+    struct tm local;
+    localtime_r(&now, &local);
+    char stamp[32];
+    strftime(stamp, sizeof(stamp), "Stand %d.%m. %H:%M", &local);
+    drawText(776, 28, stamp, 2, 350, true);
+
+    constexpr int height = 379 / STOP_COUNT;
+    constexpr int rows = std::min(8, (height - 41) / 32);
+    for (size_t i = 0; i < STOP_COUNT; ++i) {
+      drawDepartures(STOPS[i], 68 + i * height, rows, now, departures[i], available[i]);
+    }
+  }
+  drawText(24, 456, "Transitous: transitous.org/sources/   (c) OpenStreetMap", 2, 752);
+  display.update();
+}
+
+void setup() {
+  Serial.begin(115200);
+  pinMode(6, OUTPUT);
+  digitalWrite(6, LOW);  // Keep the battery-voltage divider off.
+  display.begin();
+  display.setAttribute(CP437_SWITCH, 1);
+  display.setTextDatum(TR_DATUM);
+
+  WiFi.persistent(false);
+  WiFi.mode(WIFI_STA);
+  WiFi.setAutoReconnect(true);
+  WiFi.begin(WIFI_SSID, WIFI_PASSWORD);
+  configTzTime(TIME_ZONE, "pool.ntp.org");
+  const unsigned long started = millis();
+  while (WiFi.status() != WL_CONNECTED && millis() - started < 8000) {
+    delay(100);
+  }
+}
+
+void loop() {
+  const unsigned long started = millis();
+  refreshBoard();
+  while (millis() - started < REFRESH_SECONDS * 1000UL) {
+    delay(100);
+  }
+}

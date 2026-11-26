@@ -1,0 +1,61 @@
+# fabart
+
+An e-paper departure board for the Seeed TRMNL 7.5″ OG DIY Kit. It shows up to
+four stops, with a walking time for each and a marker when a departure is too
+close to catch. The ESP32 fetches departures directly from Transitous over
+Wi-Fi. Power it over USB-C.
+
+## Configure and flash
+
+1. Install Arduino CLI, the Espressif ESP32 core, and ArduinoJson. The build was
+   checked with ESP32 core 3.3.12 and ArduinoJson 7.4.3. Clone
+   [Seeed_GFX](https://github.com/Seeed-Studio/Seeed_GFX/tree/0dfdd7135425be82b5bb4b4b58d74dd51ab29a59)
+   to `~/src/Seeed-Studio/Seeed_GFX` and check out that revision.
+
+2. Copy [settings.example.h](firmware/settings.example.h) to
+   `firmware/settings.h`. Set your Wi-Fi credentials and each stop's ID, label,
+   and walking time. Set `TIME_ZONE` if you use a time zone other than Central
+   European time, or set `SHOW_COUNTDOWNS` to `false` for scheduled or estimated
+   departure times on the clock. For example, look up Doberaner Platz with:
+
+   ```sh
+   curl -fsSG https://api.transitous.org/api/v1/geocode \
+     -A 'fabart/0.1 (+https://github.com/pixelcmtd)' \
+     --data-urlencode 'text=Rostock Doberaner Platz' | jq -r '.[] | select(.type == "STOP") | [.id, .name] | @tsv'
+   ```
+
+3. Connect the kit with a USB data cable. Run `arduino-cli board list` and
+   substitute its port in this command. For the screen connector and jumper, see
+   the
+   [Seeed kit guide](https://wiki.seeedstudio.com/ogdiy_kit_works_with_arduino/).
+
+   ```sh
+   arduino-cli compile --upload --port /dev/ttyACM0 \
+     --fqbn esp32:esp32:XIAO_ESP32S3_Plus:PSRAM=opi \
+     --library "$HOME/src/Seeed-Studio/Seeed_GFX" \
+     --build-property "compiler.cpp.extra_flags=-I$PWD/firmware" \
+     firmware
+   ```
+
+The screen marks live estimates as `Live` and timetable departures as `Plan`.
+For permanent use, see the [Transitous API policy](https://transitous.org/api/)
+and [data sources](https://transitous.org/sources/).
+
+## Print and assemble
+
+1. Print the [bezel](case/wall-bezel.stl) and [back tray](case/wall-back.stl)
+   flat as supplied. Edit [wall-case.scad](case/wall-case.scad) to change the
+   fit.
+2. Fit four short M3 heat-set inserts, 4 mm long, into the empty bezel. Dry-fit
+   the screen with the ribbon at the bottom and secure its inactive side borders
+   with thin removable tape.
+3. Fit four M2 heat-set inserts, 4 mm long, into the tray. Mount the EE04 with
+   four M2 × 5 mm screws with heads up to 4 mm wide, facing USB-C toward the
+   opening. Connect the screen with the kit's ribbon extension and leave room
+   for it to curve. Leave the battery disconnected.
+4. Close the case with four M3 × 20 mm pan-head screws. Hang it on two level
+   screws spaced 114 mm apart, with about 4 mm of space behind the heads.
+
+The tray uses the
+[EE04 v1.2 mounting pattern](https://wiki.seeedstudio.com/epaper_ee04/#resources).
+Check the board, panel, and USB plug fit before assembly.
