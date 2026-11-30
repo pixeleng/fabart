@@ -8,15 +8,16 @@ Wi-Fi. Power it over USB-C.
 ## Configure and flash
 
 1. Install Arduino CLI, the Espressif ESP32 core, and ArduinoJson. The build was
-   checked with ESP32 core 3.3.12 and ArduinoJson 7.4.3. Clone
-   [Seeed_GFX](https://github.com/Seeed-Studio/Seeed_GFX/tree/0dfdd7135425be82b5bb4b4b58d74dd51ab29a59)
-   to `~/src/Seeed-Studio/Seeed_GFX` and check out that revision.
+   checked with ESP32 core 3.3.12 and ArduinoJson 7.4.3. From the repo root,
+   fetch the pinned Seeed_GFX2 library with `git submodule update --init`.
 
 2. Copy [settings.example.h](firmware/settings.example.h) to
    `firmware/settings.h`. Set your Wi-Fi credentials and each stop's ID, label,
-   and walking time. Set `TIME_ZONE` if you use a time zone other than Central
-   European time, or set `SHOW_COUNTDOWNS` to `false` for scheduled or estimated
-   departure times on the clock. For example, look up Doberaner Platz with:
+   and walking time. For Wi-Fi on channel 12 or 13, set `WIFI_COUNTRY` to the
+   country where the board is used. Set `TIME_ZONE` if you use a time zone other
+   than Central European time, or set `SHOW_COUNTDOWNS` to `false` for scheduled
+   or estimated departure times on the clock. For example, look up Doberaner
+   Platz with:
 
    ```sh
    curl -fsSG https://api.transitous.org/api/v1/geocode \
@@ -26,14 +27,12 @@ Wi-Fi. Power it over USB-C.
 
 3. Connect the kit with a USB data cable. Run `arduino-cli board list` and
    substitute its port in this command. For the screen connector and jumper, see
-   the
-   [Seeed kit guide](https://wiki.seeedstudio.com/ogdiy_kit_works_with_arduino/).
+   the [Seeed EE04 guide](https://wiki.seeedstudio.com/epaper_ee04/).
 
    ```sh
    arduino-cli compile --upload --port /dev/ttyACM0 \
      --fqbn esp32:esp32:XIAO_ESP32S3_Plus:PSRAM=opi \
-     --library "$HOME/src/Seeed-Studio/Seeed_GFX" \
-     --build-property "compiler.cpp.extra_flags=-I$PWD/firmware" \
+     --library lib/Seeed_GFX2 \
      firmware
    ```
 

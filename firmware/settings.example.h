@@ -4,6 +4,8 @@
 
 constexpr char WIFI_SSID[] = "your-wifi";
 constexpr char WIFI_PASSWORD[] = "your-password";
+// Use the board's country code for regional channels such as 12 and 13.
+// #define WIFI_COUNTRY "DE"
 constexpr char TIME_ZONE[] = "CET-1CEST,M3.5.0,M10.5.0/3";
 constexpr unsigned REFRESH_SECONDS = 60;
 constexpr bool SHOW_COUNTDOWNS = true;

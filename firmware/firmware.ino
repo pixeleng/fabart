@@ -1,7 +1,8 @@
 #include <HTTPClient.h>
 #include <NetworkClientSecure.h>
-#include <TFT_eSPI.h>
+#include <Seeed_GFX.h>
 #include <WiFi.h>
+#include <esp_wifi.h>
 #include <utility>
 
 #include "departures.h"
@@ -12,18 +13,27 @@ static_assert(STOP_COUNT >= 1 && STOP_COUNT <= 4, "Configure 1 to 4 stops.");
 static_assert(REFRESH_SECONDS >= 60 && REFRESH_SECONDS <= 86400);
 constexpr time_t CLOCK_SET = 1704067200;  // SNTP must replace the boot-time epoch.
 constexpr char USER_AGENT[] = "fabart/0.1 (+https://github.com/pixelcmtd)";
-EPaper display;
+Seeed_GFX display(Seeed_Product::Seeed_ePaper_7INCH5);
 
 struct ResponseReader {
-  Stream &stream;
+  NetworkClient &stream;
   size_t remaining = 64 * 1024;
   unsigned long started = millis();
 
   size_t readBytes(char *buffer, size_t length) {
-    if (millis() - started >= 8000) {
-      return 0;
+    length = std::min(length, remaining);
+    size_t count = 0;
+    while (count < length && millis() - started < 8000) {
+      const int available = stream.available();
+      // An empty TLS buffer can mean the next record has yet to arrive.
+      if (available > 0) {
+        count += stream.readBytes(buffer + count, std::min(length - count, size_t(available)));
+      } else if (!stream.connected()) {
+        break;
+      } else {
+        delay(1);
+      }
     }
-    size_t count = stream.readBytes(buffer, std::min(length, remaining));
     remaining -= count;
     return count;
   }
@@ -203,7 +213,7 @@ void refreshBoard() {
     }
   }
 
-  display.fillSprite(TFT_WHITE);
+  display.fillScreen(TFT_WHITE);
   drawText(24, 20, "Abfahrten", 4, 350);
   if (!connected || !clockReady) {
     drawText(24, 105, connected ? "Warte auf Uhrzeit (NTP)" : "Warte auf WLAN", 3, 752);
@@ -222,19 +232,35 @@ void refreshBoard() {
     }
   }
   drawText(24, 456, "Transitous: transitous.org/sources/   (c) OpenStreetMap", 2, 752);
-  display.update();
+  const auto result = display.refresh();
+  if (!result) {
+    Serial.println(result.message);
+  }
 }
 
 void setup() {
   Serial.begin(115200);
   pinMode(6, OUTPUT);
   digitalWrite(6, LOW);  // Keep the battery-voltage divider off.
-  display.begin();
-  display.setAttribute(CP437_SWITCH, 1);
+  if (!display.begin()) {
+    Serial.println(display.lastResult().message);
+    for (;;) {
+      delay(1000);
+    }
+  }
+  constexpr uint8_t CP437_ATTRIBUTE = 1;
+  display.setAttribute(CP437_ATTRIBUTE, 1);
+  display.setTextColor(TFT_BLACK, TFT_WHITE);
   display.setTextDatum(TR_DATUM);
 
   WiFi.persistent(false);
   WiFi.mode(WIFI_STA);
+#ifdef WIFI_COUNTRY
+  const auto countryError = esp_wifi_set_country_code(WIFI_COUNTRY, false);
+  if (countryError != ESP_OK) {
+    Serial.printf("Wi-Fi country: %s\n", esp_err_to_name(countryError));
+  }
+#endif
   WiFi.setAutoReconnect(true);
   WiFi.begin(WIFI_SSID, WIFI_PASSWORD);
   configTzTime(TIME_ZONE, "pool.ntp.org");
