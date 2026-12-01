@@ -21,7 +21,7 @@ Wi-Fi. Power it over USB-C.
 
    ```sh
    curl -fsSG https://api.transitous.org/api/v1/geocode \
-     -A 'fabart/0.1 (+https://github.com/pixelcmtd)' \
+     -A 'fabart/0.1 (+https://github.com/pixeleng/fabart)' \
      --data-urlencode 'text=Rostock Doberaner Platz' | jq -r '.[] | select(.type == "STOP") | [.id, .name] | @tsv'
    ```
 

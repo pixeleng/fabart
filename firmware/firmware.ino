@@ -12,7 +12,7 @@ constexpr size_t STOP_COUNT = sizeof(STOPS) / sizeof(STOPS[0]);
 static_assert(STOP_COUNT >= 1 && STOP_COUNT <= 4, "Configure 1 to 4 stops.");
 static_assert(REFRESH_SECONDS >= 60 && REFRESH_SECONDS <= 86400);
 constexpr time_t CLOCK_SET = 1704067200;  // SNTP must replace the boot-time epoch.
-constexpr char USER_AGENT[] = "fabart/0.1 (+https://github.com/pixelcmtd)";
+constexpr char USER_AGENT[] = "fabart/0.1 (+https://github.com/pixeleng/fabart)";
 Seeed_GFX display(Seeed_Product::Seeed_ePaper_7INCH5);
 
 struct ResponseReader {
