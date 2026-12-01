@@ -222,7 +222,7 @@ void refreshBoard() {
     struct tm local;
     localtime_r(&now, &local);
     char stamp[32];
-    strftime(stamp, sizeof(stamp), "Stand %d.%m. %H:%M", &local);
+    strftime(stamp, sizeof(stamp), "%d.%m.%Y %H:%M", &local);
     drawText(776, 28, stamp, 2, 350, true);
 
     constexpr int height = 379 / STOP_COUNT;
