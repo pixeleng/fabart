@@ -328,15 +328,7 @@ void drawDepartures(size_t stopIndex, int top, int rowLimit, time_t now,
   }
 }
 
-void refreshBoard() {
-  const bool connected = WiFi.status() == WL_CONNECTED;
-  if (connected) {
-    const unsigned long started = millis();
-    while (time(nullptr) < CLOCK_SET && millis() - started < 6000) {
-      delay(100);
-    }
-  }
-
+void refreshBoard(bool connected) {
   std::vector<Departure> departures[STOP_COUNT];
   bool available[STOP_COUNT]{};
   const time_t now = time(nullptr);
@@ -432,10 +424,6 @@ void setup() {
   WiFi.setAutoReconnect(true);
   WiFi.begin(WIFI_SSID, WIFI_PASSWORD);
   configTzTime(TIME_ZONE, "pool.ntp.org");
-  const unsigned long started = millis();
-  while (WiFi.status() != WL_CONNECTED && millis() - started < 8000) {
-    delay(100);
-  }
   if (psramFound()) {
     timetableStorageReady = mountTimetableStorage();
     if (!timetableStorageReady) {
@@ -452,9 +440,17 @@ void setup() {
 }
 
 void loop() {
+  static bool firstFrame = true;
   const unsigned long started = millis();
-  refreshBoard();
+  const bool clockReady = time(nullptr) >= CLOCK_SET;
+  const bool connected = !firstFrame && WiFi.status() == WL_CONNECTED;
+  refreshBoard(connected);
+  firstFrame = false;
   while (millis() - started < REFRESH_SECONDS * 1000UL) {
+    if (time(nullptr) >= CLOCK_SET &&
+        (!clockReady || (!connected && WiFi.status() == WL_CONNECTED))) {
+      break;
+    }
     delay(100);
   }
 }
