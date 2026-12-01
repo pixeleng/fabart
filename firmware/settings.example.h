@@ -14,8 +14,19 @@ constexpr bool SHOW_COUNTDOWNS = true;
 // Hide the stop header’s walking time while keeping the departure warning.
 // #define HIDE_WALKING_TIME
 
-// An optional fourth field is a regex whose matches are removed from the headsign.
+// headsignRegex removes matching text from the destination.
+// minimumWalkMinutes hides departures that are too close to catch.
 constexpr Stop STOPS[] = {
-  {"de-DELFI_de:13003:750:1:2", "Doberaner Platz", 4, R"(^Rostock(?:,\s*|\s+))"},
-  {"de-DELFI_de:09564:546:12:11", "Widhalmstraße", 7},
+  {
+    .id = "de-DELFI_de:13003:750:1:2",
+    .label = "Doberaner Platz",
+    .walkMinutes = 4,
+    .headsignRegex = R"(^Rostock(?:,\s*|\s+))",
+  },
+  {
+    .id = "de-DELFI_de:09564:546:12:11",
+    .label = "Widhalmstraße",
+    .walkMinutes = 7,
+    .minimumWalkMinutes = 3,
+  },
 };

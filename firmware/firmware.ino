@@ -62,9 +62,17 @@ void appendQueryValue(String &url, const char *value) {
 }
 
 bool fetchDepartures(const Stop &stop, int count, JsonDocument &response,
-                     const char *cursor = nullptr) {
+                     time_t earliest, const char *cursor = nullptr) {
   String url = "https://api.transitous.org/api/v6/stoptimes?withAlerts=false&n=";
   url += count;
+  if (earliest) {
+    struct tm utc;
+    gmtime_r(&earliest, &utc);
+    char timestamp[24];
+    strftime(timestamp, sizeof(timestamp), "%Y-%m-%dT%H:%M:%SZ", &utc);
+    url += "&time=";
+    url += timestamp;
+  }
   url += "&stopId=";
   appendQueryValue(url, stop.id);
   if (cursor && *cursor) {
@@ -105,7 +113,7 @@ bool fetchDepartures(const Stop &stop, int count, JsonDocument &response,
 bool fetchLiveDepartures(const Stop &stop, int rows, time_t earliest,
                          std::vector<Departure> &departures) {
   JsonDocument firstPage;
-  if (!fetchDepartures(stop, rows, firstPage) ||
+  if (!fetchDepartures(stop, rows, firstPage, earliest) ||
       !readDepartures(firstPage, departures, earliest, rows)) {
     return false;
   }
@@ -116,7 +124,7 @@ bool fetchLiveDepartures(const Stop &stop, int rows, time_t earliest,
   if (missing && *cursor) {
     JsonDocument nextPage;
     std::vector<Departure> extra;
-    if (fetchDepartures(stop, rows, nextPage, cursor) &&
+    if (fetchDepartures(stop, rows, nextPage, earliest, cursor) &&
         readDepartures(nextPage, extra, earliest, missing)) {
       for (auto &row : extra) {
         departures.push_back(std::move(row));
@@ -199,7 +207,8 @@ void drawDepartures(size_t stopIndex, int top, int rowLimit, time_t now,
 
   int count = 0;
   for (const auto &departure : departures) {
-    if (departure.at < now) {
+    const time_t seconds = departure.at - now;
+    if (seconds < static_cast<time_t>(stop.minimumWalkMinutes) * 60) {
       continue;
     }
     const int y = top + 41 + 32 * count;
@@ -215,7 +224,6 @@ void drawDepartures(size_t stopIndex, int top, int rowLimit, time_t now,
 
     char label[24];
     if (SHOW_COUNTDOWNS) {
-      const time_t seconds = departure.at - now;
       const auto minutes = static_cast<long>((seconds + 59) / 60);
       if (seconds) {
         snprintf(label, sizeof(label), "in %ld min", minutes);
@@ -260,7 +268,9 @@ void refreshBoard() {
   constexpr int rows = std::min({8, (height - 41) / 32, int(12 / STOP_COUNT)});
   if (connected && clockReady) {
     for (size_t i = 0; i < STOP_COUNT; ++i) {
-      available[i] = fetchLiveDepartures(STOPS[i], rows, time(nullptr), departures[i]);
+      const auto &stop = STOPS[i];
+      const auto earliest = time(nullptr) + static_cast<time_t>(stop.minimumWalkMinutes) * 60;
+      available[i] = fetchLiveDepartures(stop, rows, earliest, departures[i]);
     }
   }
 
