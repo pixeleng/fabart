@@ -11,6 +11,8 @@ constexpr unsigned REFRESH_SECONDS = 60;
 constexpr bool SHOW_COUNTDOWNS = true;
 // Transitous requires visible attribution. You probably cannot use this without credit elsewhere.
 // #define HIDE_FOOTER
+// Hide the stop header’s walking time while keeping the departure warning.
+// #define HIDE_WALKING_TIME
 
 constexpr Stop STOPS[] = {
   {"de-DELFI_de:13003:750:1:2", "Doberaner Platz", 4},

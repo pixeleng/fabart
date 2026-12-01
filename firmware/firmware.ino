@@ -147,9 +147,11 @@ void drawDepartures(const Stop &stop, int top, int rowLimit, time_t now,
                     const std::vector<Departure> &departures, bool ok) {
   display.fillRect(24, top, 752, 34, TFT_BLACK);
   drawText(36, top + 5, stop.label, 3, 520, false, true);
+#ifndef HIDE_WALKING_TIME
   char walk[32];
   snprintf(walk, sizeof(walk), "%u min zu Fuß", stop.walkMinutes);
   drawText(764, top + 9, walk, 2, 195, true, true);
+#endif
   if (!ok) {
     drawText(36, top + 41, "Daten gerade nicht verfügbar", 3, 728);
     return;
