@@ -40,8 +40,9 @@ inline time_t departureTime(const char *text) {
 }
 
 template <typename Reader>
-bool readDepartures(Reader &input, std::vector<Departure> &departures) {
+bool readDepartureResponse(Reader &input, JsonDocument &response) {
   JsonDocument filter;
+  filter["nextPageCursor"] = true;
   auto row = filter["stopTimes"][0];
   row["place"]["departure"] = true;
   row["place"]["departureTimestampReason"] = true;
@@ -54,10 +55,14 @@ bool readDepartures(Reader &input, std::vector<Departure> &departures) {
   row["tripTo"]["name"] = true;
   row["realTime"] = true;
 
-  JsonDocument response;
   auto error = deserializeJson(response, input, DeserializationOption::Filter(filter));
+  return !error && response["stopTimes"].is<JsonArray>();
+}
+
+inline bool readDepartures(const JsonDocument &response, std::vector<Departure> &departures,
+                           time_t now, size_t limit) {
   const auto rows = response["stopTimes"].as<JsonArrayConst>();
-  if (error || rows.isNull()) {
+  if (rows.isNull()) {
     return false;
   }
 
@@ -69,6 +74,12 @@ bool readDepartures(Reader &input, std::vector<Departure> &departures) {
     }
 
     const time_t at = departureTime(item["place"]["departure"] | "");
+    if (at < 0) {
+      return false;
+    }
+    if (at < now) {
+      continue;
+    }
     const char *line = item["routeShortName"] | "";
     const char *destination = item["headsign"] | "";
     if (!*line) {
@@ -77,7 +88,7 @@ bool readDepartures(Reader &input, std::vector<Departure> &departures) {
     if (!*destination) {
       destination = item["tripTo"]["name"] | "";
     }
-    if (at < 0 || !*line || !*destination) {
+    if (!*line || !*destination) {
       return false;
     }
 
@@ -85,6 +96,9 @@ bool readDepartures(Reader &input, std::vector<Departure> &departures) {
     const bool live = (item["realTime"] | false) &&
                       reason != "NO_RT_DATA" && reason != "INCONSISTENT_RT";
     departures.push_back({at, line, destination, live});
+    if (departures.size() == limit) {
+      break;
+    }
   }
   std::stable_sort(departures.begin(), departures.end(),
                    [](const Departure &a, const Departure &b) { return a.at < b.at; });

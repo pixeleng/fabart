@@ -48,11 +48,8 @@ struct ResponseReader {
   }
 };
 
-bool fetchDepartures(const Stop &stop, int count, std::vector<Departure> &departures) {
-  String url = "https://api.transitous.org/api/v6/stoptimes?n=";
-  url += count;
-  url += "&stopId=";
-  for (auto p = stop.id; *p; ++p) {
+void appendQueryValue(String &url, const char *value) {
+  for (auto p = value; *p; ++p) {
     const unsigned char c = *p;
     if (isalnum(c) || strchr("-._~:", c)) {
       url += static_cast<char>(c);
@@ -61,6 +58,18 @@ bool fetchDepartures(const Stop &stop, int count, std::vector<Departure> &depart
       snprintf(escaped, sizeof(escaped), "%%%02X", c);
       url += escaped;
     }
+  }
+}
+
+bool fetchDepartures(const Stop &stop, int count, JsonDocument &response,
+                     const char *cursor = nullptr) {
+  String url = "https://api.transitous.org/api/v6/stoptimes?withAlerts=false&n=";
+  url += count;
+  url += "&stopId=";
+  appendQueryValue(url, stop.id);
+  if (cursor && *cursor) {
+    url += "&pageCursor=";
+    appendQueryValue(url, cursor);
   }
 
   NetworkClientSecure tls;
@@ -86,11 +95,35 @@ bool fetchDepartures(const Stop &stop, int count, std::vector<Departure> &depart
   }
   stream->setTimeout(2500);
   ResponseReader input{*stream};
-  const bool ok = readDepartures(input, departures);
+  const bool ok = readDepartureResponse(input, response);
   if (!ok) {
     Serial.printf("%s: invalid departure response\n", stop.label);
   }
   return ok;
+}
+
+bool fetchLiveDepartures(const Stop &stop, int rows, time_t earliest,
+                         std::vector<Departure> &departures) {
+  JsonDocument firstPage;
+  if (!fetchDepartures(stop, rows, firstPage) ||
+      !readDepartures(firstPage, departures, earliest, rows)) {
+    return false;
+  }
+
+  const char *cursor = firstPage["nextPageCursor"] | "";
+  const auto missing = rows - departures.size();
+  // shortcut: request at most one extra page, even if several pages have few usable rows.
+  if (missing && *cursor) {
+    JsonDocument nextPage;
+    std::vector<Departure> extra;
+    if (fetchDepartures(stop, rows, nextPage, cursor) &&
+        readDepartures(nextPage, extra, earliest, missing)) {
+      for (auto &row : extra) {
+        departures.push_back(std::move(row));
+      }
+    }
+  }
+  return true;
 }
 
 uint8_t bitmapGlyph(uint16_t code) {
@@ -227,7 +260,7 @@ void refreshBoard() {
   constexpr int rows = std::min({8, (height - 41) / 32, int(12 / STOP_COUNT)});
   if (connected && clockReady) {
     for (size_t i = 0; i < STOP_COUNT; ++i) {
-      available[i] = fetchDepartures(STOPS[i], rows, departures[i]);
+      available[i] = fetchLiveDepartures(STOPS[i], rows, time(nullptr), departures[i]);
     }
   }
 
