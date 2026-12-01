@@ -231,7 +231,9 @@ void refreshBoard() {
       drawDepartures(STOPS[i], 68 + i * height, rows, now, departures[i], available[i]);
     }
   }
+#ifndef HIDE_FOOTER
   drawText(24, 456, "Transitous: transitous.org/sources/   (c) OpenStreetMap", 2, 752);
+#endif
   static bool seedFrame = true;
   // The glass can retain an image across power loss even though GFX2's cache is empty.
   const auto result = seedFrame

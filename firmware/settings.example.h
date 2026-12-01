@@ -9,6 +9,8 @@ constexpr char WIFI_PASSWORD[] = "your-password";
 constexpr char TIME_ZONE[] = "CET-1CEST,M3.5.0,M10.5.0/3";
 constexpr unsigned REFRESH_SECONDS = 60;
 constexpr bool SHOW_COUNTDOWNS = true;
+// Transitous requires visible attribution. You probably cannot use this without credit elsewhere.
+// #define HIDE_FOOTER
 
 constexpr Stop STOPS[] = {
   {"de-DELFI_de:13003:750:1:2", "Doberaner Platz", 4},
