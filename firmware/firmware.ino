@@ -2,6 +2,7 @@
 #include <NetworkClientSecure.h>
 #include <Seeed_GFX.h>
 #include <WiFi.h>
+#include <esp_heap_caps.h>
 #include <esp_wifi.h>
 #include <optional>
 #include <regex>
@@ -9,6 +10,7 @@
 
 #include "departures.h"
 #include "settings.h"
+#include "timetable_cache.h"
 
 constexpr size_t STOP_COUNT = sizeof(STOPS) / sizeof(STOPS[0]);
 static_assert(STOP_COUNT >= 1 && STOP_COUNT <= 4, "Configure 1 to 4 stops.");
@@ -17,35 +19,62 @@ constexpr time_t CLOCK_SET = 1704067200;  // SNTP must replace the boot-time epo
 constexpr char USER_AGENT[] = "fabart/0.1 (+https://github.com/pixeleng/fabart)";
 constexpr int BATTERY_ADC_ENABLE_PIN = 6;
 Seeed_GFX display(Seeed_Product::Seeed_ePaper_7INCH5);
-
 std::optional<std::regex> headsignPatterns[STOP_COUNT];
+
+class PsramAllocator : public ArduinoJson::Allocator {
+  void *allocate(size_t size) override { return heap_caps_malloc(size, MALLOC_CAP_SPIRAM); }
+  void deallocate(void *ptr) override { heap_caps_free(ptr); }
+  void *reallocate(void *ptr, size_t size) override {
+    return heap_caps_realloc(ptr, size, MALLOC_CAP_SPIRAM);
+  }
+};
+
+PsramAllocator timetableAllocator;
+JsonDocument cachedTimetables[STOP_COUNT];
+bool timetableStorageReady = false;
 
 struct ResponseReader {
   NetworkClient &stream;
-  size_t remaining = 64 * 1024;
+  size_t remaining;
+  unsigned long timeout;
   unsigned long started = millis();
+  uint8_t bytes[1024];
+  size_t offset = 0;
+  size_t buffered = 0;
 
-  size_t readBytes(char *buffer, size_t length) {
-    length = std::min(length, remaining);
-    size_t count = 0;
-    while (count < length && millis() - started < 8000) {
+  bool refill() {
+    while (remaining && millis() - started < timeout) {
       const int available = stream.available();
       // An empty TLS buffer can mean the next record has yet to arrive.
       if (available > 0) {
-        count += stream.readBytes(buffer + count, std::min(length - count, size_t(available)));
+        const int received = stream.read(bytes, std::min({remaining, sizeof(bytes), size_t(available)}));
+        if (received > 0) {
+          buffered = received;
+          offset = 0;
+          remaining -= buffered;
+          return true;
+        }
       } else if (!stream.connected()) {
         break;
-      } else {
-        delay(1);
       }
+      delay(1);
     }
-    remaining -= count;
+    return false;
+  }
+
+  size_t readBytes(char *buffer, size_t length) {
+    size_t count = 0;
+    while (count < length && (offset < buffered || refill())) {
+      const auto size = std::min(length - count, buffered - offset);
+      memcpy(buffer + count, bytes + offset, size);
+      offset += size;
+      count += size;
+    }
     return count;
   }
 
   int read() {
-    char byte;
-    return readBytes(&byte, 1) == 1 ? static_cast<unsigned char>(byte) : -1;
+    return offset < buffered || refill() ? bytes[offset++] : -1;
   }
 };
 
@@ -62,10 +91,13 @@ void appendQueryValue(String &url, const char *value) {
   }
 }
 
-bool fetchDepartures(const Stop &stop, int count, JsonDocument &response,
-                     time_t earliest, const char *cursor = nullptr) {
+bool fetchDepartures(const Stop &stop, int count, bool scheduled, JsonDocument &response,
+                     time_t earliest = 0, const char *cursor = nullptr) {
   String url = "https://api.transitous.org/api/v6/stoptimes?withAlerts=false&n=";
   url += count;
+  if (scheduled) {
+    url += "&realtimeMode=OFF";
+  }
   if (earliest) {
     struct tm utc;
     gmtime_r(&earliest, &utc);
@@ -103,7 +135,8 @@ bool fetchDepartures(const Stop &stop, int count, JsonDocument &response,
     return false;
   }
   stream->setTimeout(2500);
-  ResponseReader input{*stream};
+  ResponseReader input{*stream, scheduled ? MAX_TIMETABLE_BYTES : 64 * 1024U,
+                       scheduled ? 30000UL : 8000UL};
   const bool ok = readDepartureResponse(input, response);
   if (!ok) {
     Serial.printf("%s: invalid departure response\n", stop.label);
@@ -114,7 +147,7 @@ bool fetchDepartures(const Stop &stop, int count, JsonDocument &response,
 bool fetchLiveDepartures(const Stop &stop, int rows, time_t earliest,
                          std::vector<Departure> &departures) {
   JsonDocument firstPage;
-  if (!fetchDepartures(stop, rows, firstPage, earliest) ||
+  if (!fetchDepartures(stop, rows, false, firstPage, earliest) ||
       !readDepartures(firstPage, departures, earliest, rows)) {
     return false;
   }
@@ -125,7 +158,7 @@ bool fetchLiveDepartures(const Stop &stop, int rows, time_t earliest,
   if (missing && *cursor) {
     JsonDocument nextPage;
     std::vector<Departure> extra;
-    if (fetchDepartures(stop, rows, nextPage, earliest, cursor) &&
+    if (fetchDepartures(stop, rows, false, nextPage, earliest, cursor) &&
         readDepartures(nextPage, extra, earliest, missing)) {
       for (auto &row : extra) {
         departures.push_back(std::move(row));
@@ -306,32 +339,51 @@ void refreshBoard() {
 
   std::vector<Departure> departures[STOP_COUNT];
   bool available[STOP_COUNT]{};
-  const bool clockReady = time(nullptr) >= CLOCK_SET;
+  const time_t now = time(nullptr);
+  const bool clockReady = now >= CLOCK_SET;
   constexpr int height = (480 - 68) / STOP_COUNT;
   constexpr int rows = std::min({8, (height - 41) / 32, int(12 / STOP_COUNT)});
-  if (connected && clockReady) {
+  if (clockReady) {
+    static std::optional<unsigned long> lastTimetableFetch;
+    const bool fetchTimetables = connected && psramFound() &&
+        (!lastTimetableFetch || millis() - *lastTimetableFetch >= 3600000UL);
+    if (fetchTimetables) {
+      lastTimetableFetch = millis();
+    }
     for (size_t i = 0; i < STOP_COUNT; ++i) {
       const auto &stop = STOPS[i];
-      const auto earliest = time(nullptr) + static_cast<time_t>(stop.minimumWalkMinutes) * 60;
-      available[i] = fetchLiveDepartures(stop, rows, earliest, departures[i]);
+      if (fetchTimetables) {
+        JsonDocument timetable(&timetableAllocator);
+        if (fetchDepartures(stop, 1024, true, timetable)) {
+          if (timetableStorageReady && !saveTimetable(i, stop, timetable)) {
+            Serial.printf("%s: failed to save timetable\n", stop.label);
+          }
+          cachedTimetables[i] = std::move(timetable);
+        }
+      }
+      const auto now = time(nullptr);
+      const auto earliest = now + static_cast<time_t>(stop.minimumWalkMinutes) * 60;
+      available[i] = (connected && fetchLiveDepartures(stop, rows, earliest, departures[i])) ||
+                     (readDepartures(cachedTimetables[i], departures[i], earliest, rows, true) &&
+                      !departures[i].empty());
     }
   }
 
   display.fillScreen(TFT_WHITE);
   drawText(24, 20, "Abfahrten", 4, 350);
   drawBatteryLevel();
-  if (!connected || !clockReady) {
-    drawText(24, 105, connected ? "Warte auf Uhrzeit (NTP)" : "Warte auf WLAN", 3, 752);
+  if (!clockReady) {
+    drawText(24, 105, "Uhrzeit fehlt", 3, 752);
   } else {
-    const time_t now = time(nullptr);
+    const time_t displayTime = time(nullptr);
     struct tm local;
-    localtime_r(&now, &local);
+    localtime_r(&displayTime, &local);
     char stamp[32];
     strftime(stamp, sizeof(stamp), "%d.%m.%Y %H:%M", &local);
     drawText(776, 28, stamp, 2, 350, true);
 
     for (size_t i = 0; i < STOP_COUNT; ++i) {
-      drawDepartures(i, 68 + i * height, rows, now, departures[i], available[i]);
+      drawDepartures(i, 68 + i * height, rows, displayTime, departures[i], available[i]);
     }
   }
   static bool seedFrame = true;
@@ -383,6 +435,19 @@ void setup() {
   const unsigned long started = millis();
   while (WiFi.status() != WL_CONNECTED && millis() - started < 8000) {
     delay(100);
+  }
+  if (psramFound()) {
+    timetableStorageReady = mountTimetableStorage();
+    if (!timetableStorageReady) {
+      Serial.println("Timetable flash storage unavailable");
+    } else {
+      for (size_t i = 0; i < STOP_COUNT; ++i) {
+        JsonDocument timetable(&timetableAllocator);
+        if (loadSavedTimetable(i, STOPS[i], timetable)) {
+          cachedTimetables[i] = std::move(timetable);
+        }
+      }
+    }
   }
 }
 

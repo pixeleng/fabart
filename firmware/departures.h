@@ -61,7 +61,7 @@ bool readDepartureResponse(Reader &input, JsonDocument &response) {
 }
 
 inline bool readDepartures(const JsonDocument &response, std::vector<Departure> &departures,
-                           time_t now, size_t limit) {
+                           time_t now, size_t limit, bool scheduled = false) {
   const auto rows = response["stopTimes"].as<JsonArrayConst>();
   if (rows.isNull()) {
     return false;
@@ -94,7 +94,7 @@ inline bool readDepartures(const JsonDocument &response, std::vector<Departure> 
     }
 
     const auto reason = item["place"]["departureTimestampReason"];
-    const bool live = (item["realTime"] | false) &&
+    const bool live = !scheduled && (item["realTime"] | false) &&
                       reason != "NO_RT_DATA" && reason != "INCONSISTENT_RT";
     departures.push_back({at, line, destination, live});
     if (departures.size() == limit) {

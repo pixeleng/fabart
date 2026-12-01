@@ -40,6 +40,13 @@ The screen marks live estimates as `Live` and timetable departures as `Plan`.
 For permanent use, see the [Transitous API policy](https://transitous.org/api/)
 and [data sources](https://transitous.org/sources/).
 
+## Offline timetable
+
+While online, the board downloads scheduled departures once an hour and saves
+them to flash. With a valid clock it can show saved departures as `Plan` even
+after a restart. After a complete power loss, `Uhrzeit fehlt` stays on screen
+until the board can set its clock over Wi-Fi.
+
 ## Print and assemble
 
 1. Print the [bezel](case/wall-bezel.stl) and [back tray](case/wall-back.stl)
