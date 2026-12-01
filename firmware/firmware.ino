@@ -44,8 +44,10 @@ struct ResponseReader {
   }
 };
 
-bool fetchDepartures(const Stop &stop, std::vector<Departure> &departures) {
-  String url = "https://api.transitous.org/api/v6/stoptimes?n=12&stopId=";
+bool fetchDepartures(const Stop &stop, int count, std::vector<Departure> &departures) {
+  String url = "https://api.transitous.org/api/v6/stoptimes?n=";
+  url += count;
+  url += "&stopId=";
   for (auto p = stop.id; *p; ++p) {
     const unsigned char c = *p;
     if (isalnum(c) || strchr("-._~:", c)) {
@@ -209,9 +211,15 @@ void refreshBoard() {
   std::vector<Departure> departures[STOP_COUNT];
   bool available[STOP_COUNT]{};
   const bool clockReady = time(nullptr) >= CLOCK_SET;
+#ifdef HIDE_FOOTER
+  constexpr int height = (480 - 68) / STOP_COUNT;
+#else
+  constexpr int height = 379 / STOP_COUNT;
+#endif
+  constexpr int rows = std::min({8, (height - 41) / 32, int(12 / STOP_COUNT)});
   if (connected && clockReady) {
     for (size_t i = 0; i < STOP_COUNT; ++i) {
-      available[i] = fetchDepartures(STOPS[i], departures[i]);
+      available[i] = fetchDepartures(STOPS[i], rows, departures[i]);
     }
   }
 
@@ -227,8 +235,6 @@ void refreshBoard() {
     strftime(stamp, sizeof(stamp), "%d.%m.%Y %H:%M", &local);
     drawText(776, 28, stamp, 2, 350, true);
 
-    constexpr int height = 379 / STOP_COUNT;
-    constexpr int rows = std::min(8, (height - 41) / 32);
     for (size_t i = 0; i < STOP_COUNT; ++i) {
       drawDepartures(STOPS[i], 68 + i * height, rows, now, departures[i], available[i]);
     }
