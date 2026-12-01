@@ -12,6 +12,7 @@ struct Stop {
   const char *id;
   const char *label;
   unsigned walkMinutes;
+  const char *headsignRegex = nullptr;
 };
 
 struct Departure {

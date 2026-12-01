@@ -3,6 +3,8 @@
 #include <Seeed_GFX.h>
 #include <WiFi.h>
 #include <esp_wifi.h>
+#include <optional>
+#include <regex>
 #include <utility>
 
 #include "departures.h"
@@ -14,6 +16,8 @@ static_assert(REFRESH_SECONDS >= 60 && REFRESH_SECONDS <= 86400);
 constexpr time_t CLOCK_SET = 1704067200;  // SNTP must replace the boot-time epoch.
 constexpr char USER_AGENT[] = "fabart/0.1 (+https://github.com/pixeleng/fabart)";
 Seeed_GFX display(Seeed_Product::Seeed_ePaper_7INCH5);
+
+std::optional<std::regex> headsignPatterns[STOP_COUNT];
 
 struct ResponseReader {
   NetworkClient &stream;
@@ -145,8 +149,9 @@ void drawText(int x, int y, const char *text, uint8_t scale, int width,
   }
 }
 
-void drawDepartures(const Stop &stop, int top, int rowLimit, time_t now,
+void drawDepartures(size_t stopIndex, int top, int rowLimit, time_t now,
                     const std::vector<Departure> &departures, bool ok) {
+  const auto &stop = STOPS[stopIndex];
   display.fillRect(24, top, 752, 34, TFT_BLACK);
   drawText(36, top + 5, stop.label, 3, 520, false, true);
 #ifndef HIDE_WALKING_TIME
@@ -169,7 +174,10 @@ void drawDepartures(const Stop &stop, int top, int rowLimit, time_t now,
       display.drawFastHLine(34, y - 5, 732, TFT_BLACK);
     }
     drawText(36, y, departure.line.c_str(), 3, 90);
-    drawText(126, y, departure.destination.c_str(), 3, 374);
+    const auto &pattern = headsignPatterns[stopIndex];
+    const auto destination = pattern ? std::regex_replace(departure.destination, *pattern, "")
+                                     : departure.destination;
+    drawText(126, y, destination.c_str(), 3, 374);
     drawText(615, y + 4, departure.live ? "Live" : "Plan", 2, 48, true);
 
     char label[24];
@@ -236,7 +244,7 @@ void refreshBoard() {
     drawText(776, 28, stamp, 2, 350, true);
 
     for (size_t i = 0; i < STOP_COUNT; ++i) {
-      drawDepartures(STOPS[i], 68 + i * height, rows, now, departures[i], available[i]);
+      drawDepartures(i, 68 + i * height, rows, now, departures[i], available[i]);
     }
   }
 #ifndef HIDE_FOOTER
@@ -255,6 +263,15 @@ void refreshBoard() {
 
 void setup() {
   Serial.begin(115200);
+  for (size_t i = 0; i < STOP_COUNT; ++i) {
+    if (STOPS[i].headsignRegex && *STOPS[i].headsignRegex) {
+      try {
+        headsignPatterns[i].emplace(STOPS[i].headsignRegex);
+      } catch (const std::regex_error &error) {
+        Serial.printf("%s: invalid headsign regex: %s\n", STOPS[i].label, error.what());
+      }
+    }
+  }
   pinMode(6, OUTPUT);
   digitalWrite(6, LOW);  // Keep the battery-voltage divider off.
   if (!display.begin()) {
