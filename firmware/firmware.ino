@@ -231,7 +231,9 @@ void drawDepartures(size_t stopIndex, int top, int rowLimit, time_t now,
         strcpy(label, "jetzt");
       }
       if (seconds < static_cast<time_t>(stop.walkMinutes) * 60) {
-        display.drawString("zu knapp", 561, y + 4, 2);
+        display.fillTriangle(534, y + 1, 521, y + 23, 547, y + 23, TFT_BLACK);
+        display.fillRect(533, y + 8, 3, 8, TFT_WHITE);
+        display.fillRect(533, y + 18, 3, 3, TFT_WHITE);
       }
     } else {
       struct tm local;
