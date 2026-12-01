@@ -52,7 +52,9 @@ and [data sources](https://transitous.org/sources/).
 3. Fit four M2 heat-set inserts, 4 mm long, into the tray. Mount the EE04 with
    four M2 × 5 mm screws with heads up to 4 mm wide, facing USB-C toward the
    opening. Connect the screen with the kit's ribbon extension and leave room
-   for it to curve. Leave the battery disconnected.
+   for it to curve. If you use the supplied battery, check its fit before
+   closing the case. Secure it to the tray clear of screws and the ribbon,
+   connect it to the EE04 JST socket, and leave the battery switch on.
 4. Close the case with four M3 × 20 mm pan-head screws. Hang it on two level
    screws spaced 114 mm apart, with about 4 mm of space behind the heads.
 

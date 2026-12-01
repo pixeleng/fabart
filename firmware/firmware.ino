@@ -15,6 +15,7 @@ static_assert(STOP_COUNT >= 1 && STOP_COUNT <= 4, "Configure 1 to 4 stops.");
 static_assert(REFRESH_SECONDS >= 60 && REFRESH_SECONDS <= 86400);
 constexpr time_t CLOCK_SET = 1704067200;  // SNTP must replace the boot-time epoch.
 constexpr char USER_AGENT[] = "fabart/0.1 (+https://github.com/pixeleng/fabart)";
+constexpr int BATTERY_ADC_ENABLE_PIN = 6;
 Seeed_GFX display(Seeed_Product::Seeed_ePaper_7INCH5);
 
 std::optional<std::regex> headsignPatterns[STOP_COUNT];
@@ -190,6 +191,50 @@ void drawText(int x, int y, const char *text, uint8_t scale, int width,
   }
 }
 
+int batteryPercent(int millivolts) {
+  // Approximate single-cell LiPo curve. USB charging and load shift the voltage.
+  constexpr int voltage[] = {3300, 3550, 3700, 3800, 3950, 4100, 4200};
+  constexpr int percent[] = {0, 5, 20, 50, 75, 90, 100};
+  if (millivolts <= voltage[0]) {
+    return 0;
+  }
+  for (size_t i = 1; i < sizeof(voltage) / sizeof(voltage[0]); ++i) {
+    if (millivolts <= voltage[i]) {
+      return map(millivolts, voltage[i - 1], voltage[i], percent[i - 1], percent[i]);
+    }
+  }
+  return 100;
+}
+
+void drawBatteryLevel() {
+  constexpr int sampleCount = 8;
+  int total = 0;
+  digitalWrite(BATTERY_ADC_ENABLE_PIN, HIGH);
+  delay(10);
+  for (int i = 0; i < sampleCount; ++i) {
+    total += analogReadMilliVolts(A0);
+  }
+  digitalWrite(BATTERY_ADC_ENABLE_PIN, LOW);
+  const int millivolts = total * 2 / sampleCount;  // Equal resistors halve VBAT.
+  if (millivolts < 2800 || millivolts > 4350) {
+    return;
+  }
+
+  const int percent = batteryPercent(millivolts);
+  char label[5];
+  const int length = snprintf(label, sizeof(label), "%d%%", percent);
+  constexpr int labelOffset = 38;
+  const int x = (display.width() - labelOffset - 12 * length) / 2;
+  display.drawRect(x, 29, 27, 13, TFT_BLACK);
+  display.drawRect(x + 1, 30, 25, 11, TFT_BLACK);
+  display.fillRect(x + 27, 33, 3, 5, TFT_BLACK);
+  const int fill = (21 * percent + 50) / 100;
+  if (fill) {
+    display.fillRect(x + 3, 32, fill, 7, TFT_BLACK);
+  }
+  drawText(x + labelOffset, 28, label, 2, 48);
+}
+
 void drawDepartures(size_t stopIndex, int top, int rowLimit, time_t now,
                     const std::vector<Departure> &departures, bool ok) {
   const auto &stop = STOPS[stopIndex];
@@ -274,6 +319,7 @@ void refreshBoard() {
 
   display.fillScreen(TFT_WHITE);
   drawText(24, 20, "Abfahrten", 4, 350);
+  drawBatteryLevel();
   if (!connected || !clockReady) {
     drawText(24, 105, connected ? "Warte auf Uhrzeit (NTP)" : "Warte auf WLAN", 3, 752);
   } else {
@@ -310,8 +356,8 @@ void setup() {
       }
     }
   }
-  pinMode(6, OUTPUT);
-  digitalWrite(6, LOW);  // Keep the battery-voltage divider off.
+  pinMode(BATTERY_ADC_ENABLE_PIN, OUTPUT);
+  digitalWrite(BATTERY_ADC_ENABLE_PIN, LOW);
   if (!display.begin()) {
     Serial.println(display.lastResult().message);
     for (;;) {
