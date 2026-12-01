@@ -232,7 +232,12 @@ void refreshBoard() {
     }
   }
   drawText(24, 456, "Transitous: transitous.org/sources/   (c) OpenStreetMap", 2, 752);
-  const auto result = display.refresh();
+  static bool seedFrame = true;
+  // The glass can retain an image across power loss even though GFX2's cache is empty.
+  const auto result = seedFrame
+      ? display.refresh()
+      : display.refreshPartial(0, 0, display.width(), display.height());
+  seedFrame = !result;
   if (!result) {
     Serial.println(result.message);
   }
