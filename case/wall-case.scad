@@ -48,6 +48,16 @@ module bezel() {
         translate([-17, -height / 2 + wall, face])
             cube([34, 15, bezel_depth]);
         corners() translate([0, 0, bezel_depth + 0.1]) CMInsertM3(l = 5);
+        // The front faces the print bed, so the lettering is mirrored in model coordinates.
+        for (line = [
+            [-53, "Transitous data sources: transitous.org/sources/"],
+            [-60, "© OpenStreetMap contributors · openstreetmap.org/copyright"]
+        ])
+            translate([0, line[0], -0.1])
+                linear_extrude(0.7)
+                    mirror([1, 0, 0])
+                        text(line[1], size = 3.2, font = "Nimbus Sans:style=Bold",
+                             halign = "center", valign = "center");
     }
 }
 

@@ -262,11 +262,7 @@ void refreshBoard() {
   std::vector<Departure> departures[STOP_COUNT];
   bool available[STOP_COUNT]{};
   const bool clockReady = time(nullptr) >= CLOCK_SET;
-#ifdef HIDE_FOOTER
   constexpr int height = (480 - 68) / STOP_COUNT;
-#else
-  constexpr int height = 379 / STOP_COUNT;
-#endif
   constexpr int rows = std::min({8, (height - 41) / 32, int(12 / STOP_COUNT)});
   if (connected && clockReady) {
     for (size_t i = 0; i < STOP_COUNT; ++i) {
@@ -292,9 +288,6 @@ void refreshBoard() {
       drawDepartures(i, 68 + i * height, rows, now, departures[i], available[i]);
     }
   }
-#ifndef HIDE_FOOTER
-  drawText(24, 456, "Transitous: transitous.org/sources/   (c) OpenStreetMap", 2, 752);
-#endif
   static bool seedFrame = true;
   // The glass can retain an image across power loss even though GFX2's cache is empty.
   const auto result = seedFrame

@@ -43,8 +43,9 @@ and [data sources](https://transitous.org/sources/).
 ## Print and assemble
 
 1. Print the [bezel](case/wall-bezel.stl) and [back tray](case/wall-back.stl)
-   flat as supplied. Edit [wall-case.scad](case/wall-case.scad) to change the
-   fit.
+   flat as supplied. Fill the engraved credits on the lower bezel with a
+   contrasting paint so the text is legible. Edit
+   [wall-case.scad](case/wall-case.scad) to change the fit.
 2. Fit four short M3 heat-set inserts, 4 mm long, into the empty bezel. Dry-fit
    the screen with the ribbon at the bottom and secure its inactive side borders
    with thin removable tape.

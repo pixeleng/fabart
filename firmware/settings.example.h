@@ -9,9 +9,7 @@ constexpr char WIFI_PASSWORD[] = "your-password";
 constexpr char TIME_ZONE[] = "CET-1CEST,M3.5.0,M10.5.0/3";
 constexpr unsigned REFRESH_SECONDS = 60;
 constexpr bool SHOW_COUNTDOWNS = true;
-// Transitous requires visible attribution. You probably cannot use this without credit elsewhere.
-// #define HIDE_FOOTER
-// Hide the stop header’s walking time while keeping the departure warning.
+// Hide the stop header’s walking time.
 // #define HIDE_WALKING_TIME
 
 // headsignRegex removes matching text from the destination.
