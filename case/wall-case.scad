@@ -20,9 +20,12 @@ screws_x = 89;
 screws_y = 60;
 
 // Seeed EE04 v1.2 mounting holes, with the 24-pin connector centered in X.
-pcb_edge = -height / 2 + wall + 2.5;
+bottom_edge = -height / 2;
+pcb_edge = bottom_edge + 1.5;
 pcb_standoff = 5.5;
+pcb_thickness = 1.6;
 usb_x = -15.7;
+battery_switch_x = 39.57;
 
 module cut_rectangle(size, y, z, depth) {
     translate([-size[0] / 2, y - size[1] / 2, z])
@@ -99,8 +102,14 @@ module back() {
         pcb_mounts() translate([0, 0, back_floor + pcb_standoff + 0.1])
             CMInsertM2(l = 4.6);
         for (x = [-57, 57]) translate([x, 42, 0]) wall_keyhole();
-        translate([usb_x - 10, -height / 2 - 0.1, 6.5])
-            cube([20, wall + 0.2, back_depth]);
+        // Recess the PCB edge into the wall while leaving an outer skin.
+        translate([-31, bottom_edge + 1.2, back_floor + pcb_standoff])
+            cube([82, wall, pcb_thickness + 0.3]);
+        // Open at the top so the access slot needs no supports.
+        translate([usb_x - 5.5, bottom_edge - 0.1, 10.1])
+            cube([11.1, wall + 0.2, back_depth]);
+        translate([usb_x + 5.5, bottom_edge - 0.1, 10.5])
+            cube([battery_switch_x + 6 - usb_x - 5.5, wall + 0.2, back_depth]);
     }
 }
 
