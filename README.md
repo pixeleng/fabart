@@ -36,7 +36,10 @@ Wi-Fi. Power it over USB-C.
      firmware
    ```
 
-The screen marks live estimates as `Live` and timetable departures as `Plan`.
+The Wi-Fi icon shows connection status. The screen marks live estimates as
+`Live` and timetable departures as `Plan`, once per stop when all shown rows
+share a source.
+
 For permanent use, see the [Transitous API policy](https://transitous.org/api/)
 and [data sources](https://transitous.org/sources/).
 

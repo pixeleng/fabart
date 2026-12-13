@@ -5,8 +5,10 @@
 #include <regex>
 #include <utility>
 #include "transit.h"
+#include "wifi_connection.h"
 
 namespace {
+constexpr int MAX_DEPARTURE_ROWS = 8;
 constexpr int BATTERY_ADC_ENABLE_PIN = 6;
 Seeed_GFX display(Seeed_Product::Seeed_ePaper_7INCH5);
 std::optional<std::regex> headsignPatterns[STOP_COUNT];
@@ -111,11 +113,45 @@ void drawBatteryLevel() {
   drawText(x + labelOffset, 28, label, 2, 48);
 }
 
+void drawWifiStatus() {
+  constexpr int x = 553;
+  constexpr int y = 41;
+  const auto drawArcRow = [x](int row, int inner, int outer) {
+    if (inner == 0) {
+      display.drawFastHLine(x - outer, row, 2 * outer + 1, TFT_BLACK);
+    } else {
+      const int width = outer - inner + 1;
+      display.drawFastHLine(x - outer, row, width, TFT_BLACK);
+      display.drawFastHLine(x + inner, row, width, TFT_BLACK);
+    }
+  };
+  constexpr int innerArc[][2] = {{0, 3}, {0, 5}, {3, 6}, {5, 7}};
+  constexpr int outerArc[][2] = {{0, 4}, {0, 7}, {4, 9}, {7, 11}, {9, 12}, {10, 12}};
+  display.fillCircle(x, y, 2, TFT_BLACK);
+  for (int i = 0; i < 4; ++i) {
+    drawArcRow(y - 8 + i, innerArc[i][0], innerArc[i][1]);
+  }
+  if (wifiState != WifiState::Connecting) {
+    for (int i = 0; i < 6; ++i) {
+      drawArcRow(y - 15 + i, outerArc[i][0], outerArc[i][1]);
+    }
+  }
+  if (wifiState == WifiState::Offline) {
+    for (int offset = -2; offset <= 2; ++offset) {
+      display.drawLine(x - 11, y - 17 + offset, x + 10, y + 4 + offset,
+                       abs(offset) == 2 ? TFT_WHITE : TFT_BLACK);
+    }
+  }
+  if (wifiState == WifiState::Connecting) {
+    drawText(776, 47, WIFI_SSID, 1, 288, true);
+  }
+}
+
 void drawDepartures(size_t stopIndex, int top, int rowLimit, time_t now,
                     const std::vector<Departure> &departures, bool ok) {
   const auto &stop = STOPS[stopIndex];
   display.fillRect(24, top, 752, 34, TFT_BLACK);
-  drawText(36, top + 5, stop.label, 3, 520, false, true);
+  drawText(36, top + 5, stop.label, 3, 475, false, true);
 #ifndef HIDE_WALKING_TIME
   char walk[32];
   snprintf(walk, sizeof(walk), "%u min zu Fuß", stop.walkMinutes);
@@ -126,48 +162,91 @@ void drawDepartures(size_t stopIndex, int top, int rowLimit, time_t now,
     return;
   }
 
-  int count = 0;
-  for (const auto &departure : departures) {
-    const time_t seconds = departure.at - now;
-    if (seconds < static_cast<time_t>(stop.minimumWalkMinutes) * 60) {
-      continue;
+  const auto earliest = now + static_cast<time_t>(stop.minimumWalkMinutes) * 60;
+  const auto first = std::lower_bound(departures.begin(), departures.end(), earliest,
+      [](const Departure &departure, time_t at) { return departure.at < at; });
+  const int count = std::min(rowLimit, int(departures.end() - first));
+  if (!count) {
+    drawText(36, top + 41, "Keine kommenden Abfahrten", 3, 728);
+    return;
+  }
+  const bool sameSource = std::all_of(first, first + count,
+      [first](const Departure &departure) { return departure.live == first->live; });
+  if (sameSource) {
+    drawText(580, top + 9, first->live ? "Live" : "Plan", 2, 48, true, true);
+  }
+
+  constexpr int timeFont = 4;
+  constexpr int badgeExtraWidth = 42;
+  constexpr int columnGap = 8;
+  constexpr int destinationX = 126;
+  constexpr int sourceWidth = 48;
+  const bool countdowns = SHOW_COUNTDOWNS;
+  const int timeRight = countdowns ? 757 : 764;
+  const auto walkingSeconds = static_cast<time_t>(stop.walkMinutes) * 60;
+  struct TimeLabel {
+    char text[24];
+    int left;
+    bool tight;
+  };
+  TimeLabel labels[MAX_DEPARTURE_ROWS];
+  int timeColumnLeft = timeRight;
+  if (countdowns) {
+    timeColumnLeft -= display.textWidth("9 min", timeFont) + badgeExtraWidth;
+  }
+  for (int i = 0; i < count; ++i) {
+    auto &label = labels[i];
+    const time_t seconds = first[i].at - now;
+    label.tight = countdowns && seconds < walkingSeconds;
+    if (countdowns) {
+      if (seconds) {
+        const auto minutes = static_cast<long>((seconds + 59) / 60);
+        snprintf(label.text, sizeof(label.text), "%ld min", minutes);
+      } else {
+        strcpy(label.text, "jetzt");
+      }
+    } else {
+      struct tm local;
+      localtime_r(&first[i].at, &local);
+      strftime(label.text, sizeof(label.text), "%H:%M", &local);
     }
-    const int y = top + 41 + 32 * count;
-    if (count) {
+
+    label.left = timeRight - display.textWidth(label.text, timeFont);
+    if (label.tight) {
+      label.left -= badgeExtraWidth;
+    }
+    timeColumnLeft = std::min(timeColumnLeft, label.left);
+  }
+
+  const int sourceRight = timeColumnLeft - columnGap;
+  const int destinationRight = sameSource ? sourceRight : sourceRight - sourceWidth - columnGap;
+  for (int i = 0; i < count; ++i) {
+    const auto &departure = first[i];
+    const auto &label = labels[i];
+    const int y = top + 41 + 32 * i;
+    if (i) {
       display.drawFastHLine(34, y - 5, 732, TFT_BLACK);
     }
     drawText(36, y, departure.line.c_str(), 3, 90);
     const auto &pattern = headsignPatterns[stopIndex];
     const auto destination = pattern ? std::regex_replace(departure.destination, *pattern, "")
                                      : departure.destination;
-    drawText(126, y, destination.c_str(), 3, 374);
-    drawText(615, y + 4, departure.live ? "Live" : "Plan", 2, 48, true);
-
-    char label[24];
-    if (SHOW_COUNTDOWNS) {
-      const auto minutes = static_cast<long>((seconds + 59) / 60);
-      if (seconds) {
-        snprintf(label, sizeof(label), "in %ld min", minutes);
-      } else {
-        strcpy(label, "jetzt");
-      }
-      if (seconds < static_cast<time_t>(stop.walkMinutes) * 60) {
-        display.fillTriangle(534, y + 1, 521, y + 23, 547, y + 23, TFT_BLACK);
-        display.fillRect(533, y + 8, 3, 8, TFT_WHITE);
-        display.fillRect(533, y + 18, 3, 3, TFT_WHITE);
-      }
-    } else {
-      struct tm local;
-      localtime_r(&departure.at, &local);
-      strftime(label, sizeof(label), "%H:%M", &local);
+    drawText(destinationX, y, destination.c_str(), 3, destinationRight - destinationX);
+    if (!sameSource) {
+      drawText(sourceRight, y + 4, departure.live ? "Live" : "Plan", 2, sourceWidth, true);
     }
-    display.drawString(label, 764, y - 1, 4);
-    if (++count == rowLimit) {
-      break;
+    if (label.tight) {
+      const int iconX = label.left + 20;
+      display.fillRect(label.left, y - 2, timeRight + 8 - label.left, 28, TFT_BLACK);
+      display.fillTriangle(iconX, y + 1, iconX - 13, y + 23, iconX + 13, y + 23, TFT_WHITE);
+      display.fillRect(iconX - 1, y + 8, 3, 8, TFT_BLACK);
+      display.fillRect(iconX - 1, y + 18, 3, 3, TFT_BLACK);
+      display.setTextColor(TFT_WHITE, TFT_BLACK);
     }
-  }
-  if (!count) {
-    drawText(36, top + 41, "Keine kommenden Abfahrten", 3, 728);
+    display.drawString(label.text, timeRight, y - 1, timeFont);
+    if (label.tight) {
+      display.setTextColor(TFT_BLACK, TFT_WHITE);
+    }
   }
 }
 
@@ -202,7 +281,7 @@ void refreshBoard(bool connected) {
   const time_t now = time(nullptr);
   const bool clockReady = now >= CLOCK_SET;
   constexpr int height = (480 - 68) / STOP_COUNT;
-  constexpr int rows = std::min({8, (height - 41) / 32, int(12 / STOP_COUNT)});
+  constexpr int rows = std::min({MAX_DEPARTURE_ROWS, (height - 41) / 32, int(12 / STOP_COUNT)});
   if (clockReady) {
     loadDepartures(connected, rows, departures);
   }
@@ -210,6 +289,7 @@ void refreshBoard(bool connected) {
   display.fillScreen(TFT_WHITE);
   drawText(24, 20, "Abfahrten", 4, 350);
   drawBatteryLevel();
+  drawWifiStatus();
   if (!clockReady) {
     drawText(24, 105, "Uhrzeit fehlt", 3, 752);
   } else {

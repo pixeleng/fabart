@@ -13,16 +13,23 @@ void setup() {
 
 void loop() {
   static bool firstFrame = true;
-  const unsigned long started = millis();
-  const bool clockReady = time(nullptr) >= CLOCK_SET;
-  const bool connected = !firstFrame && wifiConnected();
-  refreshBoard(connected);
-  firstFrame = false;
-  while (millis() - started < REFRESH_SECONDS * 1000UL) {
-    if (time(nullptr) >= CLOCK_SET &&
-        (!clockReady || (!connected && wifiConnected()))) {
-      break;
-    }
-    delay(100);
+  static WifiState drawnWifi = WifiState::Offline;
+  static bool drawnClockReady = false;
+  static unsigned long lastDraw = 0;
+  constexpr unsigned long refreshMs = REFRESH_SECONDS * 1000UL;
+
+  if (!firstFrame) {
+    updateWifi();
   }
+  const bool clockReady = time(nullptr) >= CLOCK_SET;
+  if (firstFrame || wifiState != drawnWifi || clockReady != drawnClockReady ||
+      millis() - lastDraw >= refreshMs) {
+    lastDraw = millis();
+    drawnWifi = wifiState;
+    drawnClockReady = clockReady;
+    refreshBoard(!firstFrame && wifiState == WifiState::Connected);
+    firstFrame = false;
+    return;
+  }
+  delay(100);
 }

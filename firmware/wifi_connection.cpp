@@ -4,6 +4,8 @@
 #include <esp_wifi.h>
 #include "settings.h"
 
+WifiState wifiState = WifiState::Connecting;
+
 void initWifi() {
   WiFi.persistent(false);
   WiFi.mode(WIFI_STA);
@@ -18,6 +20,8 @@ void initWifi() {
   configTzTime(TIME_ZONE, "pool.ntp.org");
 }
 
-bool wifiConnected() {
-  return WiFi.status() == WL_CONNECTED;
+void updateWifi() {
+  const auto status = WiFi.status();
+  wifiState = status == WL_CONNECTED ? WifiState::Connected :
+      status == WL_IDLE_STATUS ? WifiState::Connecting : WifiState::Offline;
 }
