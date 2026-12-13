@@ -136,7 +136,7 @@ void drawWifiStatus() {
       drawArcRow(y - 15 + i, outerArc[i][0], outerArc[i][1]);
     }
   }
-  if (wifiState == WifiState::Offline) {
+  if (wifiState == WifiState::Offline || wifiState == WifiState::Scanning) {
     for (int offset = -2; offset <= 2; ++offset) {
       display.drawLine(x - 11, y - 17 + offset, x + 10, y + 4 + offset,
                        abs(offset) == 2 ? TFT_WHITE : TFT_BLACK);

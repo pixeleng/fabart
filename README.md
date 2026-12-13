@@ -50,6 +50,9 @@ them to flash. With a valid clock it can show saved departures as `Plan` even
 after a restart. After a complete power loss, `Uhrzeit fehlt` stays on screen
 until the board can set its clock over Wi-Fi.
 
+When offline, the board checks for the configured network once a minute. It
+turns the radio off and enters light sleep between scans and display updates.
+
 ## Print and assemble
 
 1. Print the [bezel](case/wall-bezel.stl) and [back tray](case/wall-back.stl)

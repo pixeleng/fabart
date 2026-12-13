@@ -1,3 +1,4 @@
+#include <WiFi.h>
 #include "board_display.h"
 #include "transit.h"
 #include "wifi_connection.h"
@@ -7,8 +8,9 @@ static_assert(REFRESH_SECONDS >= 60 && REFRESH_SECONDS <= 86400);
 void setup() {
   Serial.begin(115200);
   initDisplay();
-  initWifi();
   initTimetables();
+  WiFi.persistent(false);
+  beginWifiScan();
 }
 
 void loop() {
@@ -22,14 +24,15 @@ void loop() {
     updateWifi();
   }
   const bool clockReady = time(nullptr) >= CLOCK_SET;
-  if (firstFrame || wifiState != drawnWifi || clockReady != drawnClockReady ||
+  const auto visibleWifi = wifiState == WifiState::Scanning ? WifiState::Offline : wifiState;
+  if (firstFrame || visibleWifi != drawnWifi || clockReady != drawnClockReady ||
       millis() - lastDraw >= refreshMs) {
     lastDraw = millis();
-    drawnWifi = wifiState;
+    drawnWifi = visibleWifi;
     drawnClockReady = clockReady;
     refreshBoard(!firstFrame && wifiState == WifiState::Connected);
     firstFrame = false;
     return;
   }
-  delay(100);
+  sleepBetweenRefreshes(lastDraw, refreshMs);
 }
