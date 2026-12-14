@@ -27,11 +27,31 @@ void loop() {
   if (!firstFrame) {
     updateWifi();
   }
+  static time_t lastMinute = 0;
+  const auto now = time(nullptr);
+  const bool minuteChanged = clockEditor.active() && !clockEditor.timeEdited &&
+      now >= CLOCK_SET && now / 60 != lastMinute;
+  if (minuteChanged) {
+    lastMinute = now / 60;
+    localtime_r(&now, &clockEditor.date);
+    clockEditor.date.tm_sec = 0;
+  }
+  const bool planAvailable = hasTimetable();
+  const bool openForMissingTime = planAvailable && now < CLOCK_SET &&
+      !clockEditor.active();
+  const bool closeAfterSync = now >= CLOCK_SET && clockEditor.active() &&
+      clockEditor.openedForMissingTime && !clockEditor.timeEdited;
+  if (openForMissingTime) {
+    openClockEditor(now);
+  } else if (closeAfterSync) {
+    clockEditor.field = ClockEditor::Closed;
+  }
   bool keysIdle;
   const bool edited = updateClockEditor(keysIdle);
   const bool clockReady = time(nullptr) >= CLOCK_SET;
   const auto visibleWifi = wifiState == WifiState::Scanning ? WifiState::Offline : wifiState;
-  if (firstFrame || edited || visibleWifi != drawnWifi || clockReady != drawnClockReady ||
+  if (firstFrame || edited || openForMissingTime || closeAfterSync || minuteChanged ||
+      visibleWifi != drawnWifi || clockReady != drawnClockReady ||
       (!clockEditor.active() && millis() - lastDraw >= refreshMs)) {
     lastDraw = millis();
     drawnWifi = visibleWifi;
