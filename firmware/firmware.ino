@@ -1,5 +1,6 @@
 #include <WiFi.h>
 #include "board_display.h"
+#include "controls.h"
 #include "transit.h"
 #include "wifi_connection.h"
 
@@ -7,6 +8,9 @@ static_assert(REFRESH_SECONDS >= 60 && REFRESH_SECONDS <= 86400);
 
 void setup() {
   Serial.begin(115200);
+  setenv("TZ", TIME_ZONE, 1);
+  tzset();
+  initControls();
   initDisplay();
   initTimetables();
   WiFi.persistent(false);
@@ -23,10 +27,12 @@ void loop() {
   if (!firstFrame) {
     updateWifi();
   }
+  bool keysIdle;
+  const bool edited = updateClockEditor(keysIdle);
   const bool clockReady = time(nullptr) >= CLOCK_SET;
   const auto visibleWifi = wifiState == WifiState::Scanning ? WifiState::Offline : wifiState;
-  if (firstFrame || visibleWifi != drawnWifi || clockReady != drawnClockReady ||
-      millis() - lastDraw >= refreshMs) {
+  if (firstFrame || edited || visibleWifi != drawnWifi || clockReady != drawnClockReady ||
+      (!clockEditor.active() && millis() - lastDraw >= refreshMs)) {
     lastDraw = millis();
     drawnWifi = visibleWifi;
     drawnClockReady = clockReady;
@@ -34,5 +40,5 @@ void loop() {
     firstFrame = false;
     return;
   }
-  sleepBetweenRefreshes(lastDraw, refreshMs);
+  sleepBetweenRefreshes(keysIdle, lastDraw, refreshMs);
 }

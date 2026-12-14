@@ -1,4 +1,5 @@
 #include "transit.h"
+#include "board_display.h"
 
 #include <HTTPClient.h>
 #include <NetworkClientSecure.h>
@@ -163,6 +164,22 @@ bool fetchLiveDepartures(const Stop &stop, int rows, time_t earliest,
 
 }
 
+bool hasTimetable() {
+  return std::any_of(std::begin(cachedTimetables), std::end(cachedTimetables),
+      [](const JsonDocument &plan) { return plan["stopTimes"].is<JsonArrayConst>(); });
+}
+
+time_t latestTimetable() {
+  time_t newest = 0;
+  for (const auto &timetable : cachedTimetables) {
+    const auto captured = timetable["capturedAt"].as<int64_t>();
+    if (captured >= CLOCK_SET) {
+      newest = std::max(newest, static_cast<time_t>(captured));
+    }
+  }
+  return newest;
+}
+
 void initTimetables() {
   if (psramFound()) {
     timetableStorageReady = mountTimetableStorage();
@@ -191,6 +208,7 @@ void loadDepartures(bool connected, int rows, StopDepartures (&departures)[STOP_
     if (fetchTimetables) {
       JsonDocument timetable(&timetableAllocator);
       if (fetchDepartures(stop, 1024, true, timetable)) {
+        timetable["capturedAt"] = static_cast<int64_t>(time(nullptr));
         if (timetableStorageReady && !saveTimetable(i, stop, timetable)) {
           Serial.printf("%s: failed to save timetable\n", stop.label);
         }

@@ -11,4 +11,6 @@ struct StopDepartures {
 };
 
 void initTimetables();
+bool hasTimetable();
+time_t latestTimetable();
 void loadDepartures(bool connected, int rows, StopDepartures (&departures)[STOP_COUNT]);

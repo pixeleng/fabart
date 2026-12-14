@@ -9,4 +9,4 @@ extern WifiState wifiState;
 
 void beginWifiScan();
 void updateWifi();
-void sleepBetweenRefreshes(unsigned long lastDraw, unsigned long refreshMs);
+extern unsigned long wifiStateSince;

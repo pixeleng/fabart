@@ -2,7 +2,6 @@
 
 #include <WiFi.h>
 #include <esp_wifi.h>
-#include <esp_sleep.h>
 #include "settings.h"
 
 WifiState wifiState = WifiState::Offline;
@@ -68,21 +67,4 @@ void updateWifi() {
   if (wifiState == WifiState::Connected || millis() - wifiStateSince >= WIFI_ATTEMPT_MS) {
     stopWifi();
   }
-}
-
-void sleepBetweenRefreshes(unsigned long lastDraw, unsigned long refreshMs) {
-  if (wifiState == WifiState::Offline && WiFi.getMode() == WIFI_OFF) {
-    const auto sinceRetry = millis() - wifiStateSince;
-    const auto sinceDraw = millis() - lastDraw;
-    if (sinceRetry >= WIFI_RETRY_MS || sinceDraw >= refreshMs) {
-      return;
-    }
-    const auto untilRetry = WIFI_RETRY_MS - sinceRetry;
-    const auto sleepMs = std::min(untilRetry, refreshMs - sinceDraw);
-    if (esp_sleep_enable_timer_wakeup(uint64_t(sleepMs) * 1000) == ESP_OK &&
-        esp_light_sleep_start() == ESP_OK) {
-      return;
-    }
-  }
-  delay(100);
 }

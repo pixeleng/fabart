@@ -4,6 +4,7 @@
 #include <optional>
 #include <regex>
 #include <utility>
+#include "controls.h"
 #include "transit.h"
 #include "wifi_connection.h"
 
@@ -250,6 +251,29 @@ void drawDepartures(size_t stopIndex, int top, int rowLimit, time_t now,
   }
 }
 
+constexpr int SETTINGS_VALUES_Y = 152;
+constexpr int SETTINGS_VALUES_WIDTH = 752;
+constexpr int SETTINGS_VALUES_HEIGHT = 244;
+
+void drawSettingsValues() {
+  display.fillRect(24, SETTINGS_VALUES_Y, SETTINGS_VALUES_WIDTH, SETTINGS_VALUES_HEIGHT, TFT_WHITE);
+  const auto &date = clockEditor.date;
+  char stamp[24];
+  snprintf(stamp, sizeof(stamp), "%02d.%02d.%04d %02d:%02d",
+           date.tm_mday, date.tm_mon + 1, date.tm_year + 1900, date.tm_hour, date.tm_min);
+  constexpr int offsets[] = {0, 3, 6, 11, 14};
+  constexpr int sizes[] = {2, 2, 4, 2, 2};
+  drawText(24, 154, stamp, 4, 752);
+  const auto field = clockEditor.field;
+  if (field <= ClockEditor::Minute) {
+    display.fillRect(24 + 24 * offsets[field], 187, 24 * sizes[field] - 4, 3, TFT_BLACK);
+  }
+
+  if (clockEditor.error) {
+    drawText(24, 382, clockEditor.error, 2, 752);
+  }
+}
+
 }
 
 void initDisplay() {
@@ -282,7 +306,7 @@ void refreshBoard(bool connected) {
   const bool clockReady = now >= CLOCK_SET;
   constexpr int height = (480 - 68) / STOP_COUNT;
   constexpr int rows = std::min({MAX_DEPARTURE_ROWS, (height - 41) / 32, int(12 / STOP_COUNT)});
-  if (clockReady) {
+  if (clockReady && !clockEditor.active()) {
     loadDepartures(connected, rows, departures);
   }
 
@@ -290,7 +314,12 @@ void refreshBoard(bool connected) {
   drawText(24, 20, "Abfahrten", 4, 350);
   drawBatteryLevel();
   drawWifiStatus();
-  if (!clockReady) {
+  if (clockEditor.active()) {
+    drawText(24, 105, "Einstellungen", 3, 752);
+    drawSettingsValues();
+    drawText(24, 410, "KEY1 -   KEY2 +   KEY3 Weiter", 2, 752);
+    drawText(24, 436, "KEY3 halten: Speichern", 2, 752);
+  } else if (!clockReady) {
     drawText(24, 105, "Uhrzeit fehlt", 3, 752);
   } else {
     const time_t displayTime = time(nullptr);

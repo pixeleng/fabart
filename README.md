@@ -47,10 +47,15 @@ Departure data from [Transitous](https://transitous.org/sources/).
 While online, the board downloads scheduled departures once an hour and saves
 them to flash. With a valid clock it can show saved departures as `Plan` even
 after a restart. After a complete power loss, `Uhrzeit fehlt` stays on screen
-until the board can set its clock over Wi-Fi.
+until the board sets its clock over Wi-Fi or you set it manually.
 
-The clock can drift during extended offline use. Reconnect for time sync to keep
-countdowns accurate.
+Press KEY3 to open the clock editor. KEY1 decreases the selected value and KEY2
+increases it. Tap KEY3 to cycle through the fields from left to right, or hold
+it to save. If the clock is unset, the editor starts from the last saved
+timetable's download time when available.
+
+The clock can drift during extended offline use. Reconnect for time sync or set
+the clock again with KEY3 to keep countdowns accurate.
 
 When offline, the board checks for the configured network once a minute. It
 turns the radio off and enters light sleep between scans and display updates.
