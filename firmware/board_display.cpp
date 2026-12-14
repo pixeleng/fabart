@@ -302,6 +302,28 @@ void drawSettingsValues() {
   }
 }
 
+void presentFrame(bool settingsValuesOnly) {
+  static bool seedFrame = true;
+  static int presentedPage = 0;
+  static unsigned long lastFullRefresh = 0;
+  const int page = clockEditor.active() ? 1 : 0;
+  const unsigned long fullRefreshMs = boardSettings.fullRefreshSeconds * 1000UL;
+  // The glass can retain an image across power loss even though GFX2's cache is empty.
+  const bool fullRefresh = seedFrame || page != presentedPage ||
+      (fullRefreshMs && !page && millis() - lastFullRefresh >= fullRefreshMs);
+  const auto result = fullRefresh ? display.refresh() :
+      settingsValuesOnly ? display.refreshPartial(24, SETTINGS_VALUES_Y, SETTINGS_VALUES_WIDTH,
+                                                  SETTINGS_VALUES_HEIGHT) :
+      display.refreshPartial(0, 0, display.width(), display.height());
+  seedFrame = !result;
+  if (!result) {
+    Serial.println(result.message);
+  } else if (fullRefresh) {
+    lastFullRefresh = millis();
+    presentedPage = page;
+  }
+}
+
 }
 
 void initDisplay() {
@@ -328,7 +350,12 @@ void initDisplay() {
   display.setTextDatum(TR_DATUM);
 }
 
-void refreshBoard(bool connected) {
+void refreshBoard(bool connected, bool settingsValuesOnly) {
+  if (settingsValuesOnly) {
+    drawSettingsValues();
+    presentFrame(true);
+    return;
+  }
   StopDepartures departures[STOP_COUNT];
   const time_t now = time(nullptr);
   const bool clockReady = now >= CLOCK_SET;
@@ -361,19 +388,5 @@ void refreshBoard(bool connected) {
       drawDepartures(i, 68 + i * height, rows, displayTime, departures[i].rows, departures[i].available);
     }
   }
-  static bool seedFrame = true;
-  // The glass can retain an image across power loss even though GFX2's cache is empty.
-  static unsigned long lastFullRefresh = 0;
-  const auto interval = boardSettings.fullRefreshSeconds * 1000UL;
-  const bool fullRefresh = seedFrame || (!clockEditor.active() && interval &&
-      millis() - lastFullRefresh >= interval);
-  const auto result = fullRefresh
-      ? display.refresh()
-      : display.refreshPartial(0, 0, display.width(), display.height());
-  seedFrame = !result;
-  if (!result) {
-    Serial.println(result.message);
-  } else if (fullRefresh) {
-    lastFullRefresh = millis();
-  }
+  presentFrame(false);
 }

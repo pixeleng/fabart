@@ -17,6 +17,7 @@ void setup() {
 
 void loop() {
   static bool firstFrame = true;
+  static bool drewClockEditor = false;
   static WifiState drawnWifi = WifiState::Offline;
   static bool drawnClockReady = false;
   static unsigned long lastDraw = 0;
@@ -51,10 +52,13 @@ void loop() {
   if (firstFrame || edited || openForMissingTime || closeAfterSync || minuteChanged ||
       visibleWifi != drawnWifi || clockReady != drawnClockReady ||
       (!clockEditor.active() && millis() - lastDraw >= refreshMs)) {
+    const bool settingsValuesOnly = drewClockEditor && clockEditor.active() &&
+        visibleWifi == drawnWifi && clockReady == drawnClockReady;
+    drewClockEditor = clockEditor.active();
     lastDraw = millis();
     drawnWifi = visibleWifi;
     drawnClockReady = clockReady;
-    refreshBoard(!firstFrame && wifiState == WifiState::Connected);
+    refreshBoard(!firstFrame && wifiState == WifiState::Connected, settingsValuesOnly);
     firstFrame = false;
     return;
   }
