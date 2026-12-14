@@ -4,8 +4,6 @@
 #include "transit.h"
 #include "wifi_connection.h"
 
-static_assert(REFRESH_SECONDS >= 60 && REFRESH_SECONDS <= 86400);
-
 void setup() {
   Serial.begin(115200);
   loadBoardSettings();
@@ -22,7 +20,6 @@ void loop() {
   static WifiState drawnWifi = WifiState::Offline;
   static bool drawnClockReady = false;
   static unsigned long lastDraw = 0;
-  constexpr unsigned long refreshMs = REFRESH_SECONDS * 1000UL;
 
   if (!firstFrame) {
     updateWifi();
@@ -48,6 +45,7 @@ void loop() {
   }
   bool keysIdle;
   const bool edited = updateClockEditor(keysIdle);
+  const unsigned long refreshMs = boardSettings.refreshSeconds * 1000UL;
   const bool clockReady = time(nullptr) >= CLOCK_SET;
   const auto visibleWifi = wifiState == WifiState::Scanning ? WifiState::Offline : wifiState;
   if (firstFrame || edited || openForMissingTime || closeAfterSync || minuteChanged ||

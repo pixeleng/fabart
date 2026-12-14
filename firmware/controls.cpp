@@ -64,6 +64,22 @@ static void adjustSetting(int step) {
       draftSettings.timeZone = TIME_ZONES[stepChoice(index, std::size(TIME_ZONES))].id;
       break;
     }
+    case ClockEditor::Refresh:
+      draftSettings.refreshSeconds = stepInterval(
+          std::begin(REFRESH_INTERVALS), std::end(REFRESH_INTERVALS),
+          draftSettings.refreshSeconds, step);
+      break;
+    case ClockEditor::FullRefresh:
+      draftSettings.fullRefreshSeconds = stepInterval(
+          std::begin(FULL_REFRESH_INTERVALS), std::end(FULL_REFRESH_INTERVALS),
+          draftSettings.fullRefreshSeconds, step);
+      break;
+    case ClockEditor::Countdowns:
+      draftSettings.countdowns = !draftSettings.countdowns;
+      break;
+    case ClockEditor::WalkingTime:
+      draftSettings.walkingTime = !draftSettings.walkingTime;
+      break;
     default:
       clockEditor.adjust(step);
       break;

@@ -5,7 +5,7 @@
 
 struct ClockEditor {
   enum Field {
-    Day, Month, Year, Hour, Minute, Country, TimeZone, Closed,
+    Day, Month, Year, Hour, Minute, Country, TimeZone, Refresh, FullRefresh, Countdowns, WalkingTime, Closed,
   };
   Field field = Closed;
   struct tm date{};
@@ -31,7 +31,7 @@ struct ClockEditor {
   }
 
   void nextField() {
-    field = field == TimeZone ? Day : static_cast<Field>(field + 1);
+    field = field == WalkingTime ? Day : static_cast<Field>(field + 1);
   }
 
   void adjust(int step) {

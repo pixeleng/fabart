@@ -153,11 +153,11 @@ void drawDepartures(size_t stopIndex, int top, int rowLimit, time_t now,
   const auto &stop = STOPS[stopIndex];
   display.fillRect(24, top, 752, 34, TFT_BLACK);
   drawText(36, top + 5, stop.label, 3, 475, false, true);
-#ifndef HIDE_WALKING_TIME
-  char walk[32];
-  snprintf(walk, sizeof(walk), "%u min zu Fuß", stop.walkMinutes);
-  drawText(764, top + 9, walk, 2, 195, true, true);
-#endif
+  if (boardSettings.walkingTime) {
+    char walk[32];
+    snprintf(walk, sizeof(walk), "%u min zu Fuß", stop.walkMinutes);
+    drawText(764, top + 9, walk, 2, 195, true, true);
+  }
   if (!ok) {
     drawText(36, top + 41, "Daten gerade nicht verfügbar", 3, 728);
     return;
@@ -182,7 +182,7 @@ void drawDepartures(size_t stopIndex, int top, int rowLimit, time_t now,
   constexpr int columnGap = 8;
   constexpr int destinationX = 126;
   constexpr int sourceWidth = 48;
-  const bool countdowns = SHOW_COUNTDOWNS;
+  const bool countdowns = boardSettings.countdowns;
   const int timeRight = countdowns ? 757 : 764;
   const auto walkingSeconds = static_cast<time_t>(stop.walkMinutes) * 60;
   struct TimeLabel {
@@ -269,9 +269,25 @@ void drawSettingsValues() {
     display.fillRect(24 + 24 * offsets[field], 187, 24 * sizes[field] - 4, 3, TFT_BLACK);
   }
 
-  const char *labels[] = {"WLAN-Ländercode", "Zeitzone"};
+  char refresh[24];
+  char fullRefresh[24] = "Aus";
+  const auto formatInterval = [](char *label, size_t size, uint32_t seconds) {
+    if (seconds % 3600 == 0) {
+      snprintf(label, size, "%lu h", static_cast<unsigned long>(seconds / 3600));
+    } else {
+      snprintf(label, size, "%lu min", static_cast<unsigned long>(seconds / 60));
+    }
+  };
+  formatInterval(refresh, sizeof(refresh), draftSettings.refreshSeconds);
+  if (draftSettings.fullRefreshSeconds) {
+    formatInterval(fullRefresh, sizeof(fullRefresh), draftSettings.fullRefreshSeconds);
+  }
+  const char *labels[] = {"WLAN-Ländercode", "Zeitzone", "Anzeige aktualisieren",
+                          "Vollaktualisierung", "Abfahrtsanzeige", "Gehzeit"};
   const char *values[] = {draftSettings.country ? COUNTRY_CODES[draftSettings.country] : "Automatisch",
-                         findTimeZone(draftSettings.timeZone)->label};
+                         findTimeZone(draftSettings.timeZone)->label, refresh, fullRefresh,
+                         draftSettings.countdowns ? "Minuten" : "Uhrzeit",
+                         draftSettings.walkingTime ? "Anzeigen" : "Ausblenden"};
   for (size_t i = 0; i < std::size(labels); ++i) {
     const int y = 206 + 26 * i;
     drawText(24, y, labels[i], 2, 375);
@@ -347,11 +363,17 @@ void refreshBoard(bool connected) {
   }
   static bool seedFrame = true;
   // The glass can retain an image across power loss even though GFX2's cache is empty.
-  const auto result = seedFrame
+  static unsigned long lastFullRefresh = 0;
+  const auto interval = boardSettings.fullRefreshSeconds * 1000UL;
+  const bool fullRefresh = seedFrame || (!clockEditor.active() && interval &&
+      millis() - lastFullRefresh >= interval);
+  const auto result = fullRefresh
       ? display.refresh()
       : display.refreshPartial(0, 0, display.width(), display.height());
   seedFrame = !result;
   if (!result) {
     Serial.println(result.message);
+  } else if (fullRefresh) {
+    lastFullRefresh = millis();
   }
 }

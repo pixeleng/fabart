@@ -4,10 +4,6 @@
 
 constexpr char WIFI_SSID[] = "your-wifi";
 constexpr char WIFI_PASSWORD[] = "your-password";
-constexpr unsigned REFRESH_SECONDS = 60;
-constexpr bool SHOW_COUNTDOWNS = true;
-// Hide the stop header’s walking time.
-// #define HIDE_WALKING_TIME
 
 // headsignRegex removes matching text from the destination.
 // minimumWalkMinutes hides departures that are too close to catch.

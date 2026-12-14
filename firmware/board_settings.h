@@ -39,6 +39,23 @@ inline const TimeZonePreset *findTimeZone(uint8_t id) {
                       [id](const TimeZonePreset &zone) { return zone.id == id; });
 }
 
+inline constexpr uint32_t REFRESH_INTERVALS[] = {
+  60, 120, 180, 300, 600, 900, 1800, 3600, 7200, 21600, 86400,
+};
+inline constexpr uint32_t FULL_REFRESH_INTERVALS[] = {
+  0, 900, 1800, 3600, 7200, 21600, 86400,
+};
+
+inline uint32_t stepInterval(const uint32_t *begin, const uint32_t *end,
+                             uint32_t current, int step) {
+  if (step > 0) {
+    const auto next = std::upper_bound(begin, end, current);
+    return next == end ? *begin : *next;
+  }
+  const auto next = std::lower_bound(begin, end, current);
+  return next == begin ? end[-1] : next[-1];
+}
+
 struct BoardSettings {
   uint32_t refreshSeconds = 60;
   uint32_t fullRefreshSeconds = 0;

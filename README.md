@@ -13,8 +13,7 @@ Wi-Fi. Power it over USB-C.
 
 2. Copy [settings.example.h](firmware/settings.example.h) to
    `firmware/settings.h`. Set your Wi-Fi credentials and each stop's ID, label,
-   and walking time. Set `SHOW_COUNTDOWNS` to `false` for scheduled or estimated
-   departure times on the clock. For example, look up Doberaner Platz with:
+   and walking time. For example, look up Doberaner Platz with:
 
    ```sh
    curl -fsSG https://api.transitous.org/api/v1/geocode \
@@ -50,7 +49,8 @@ increases it. Tap KEY3 to cycle through the fields from left to right, or hold
 it to save. The editor starts from the last saved timetable's download time when
 available. The displayed time updates every minute until you edit it.
 
-Use the same menu to set the Wi-Fi country and time zone. These settings survive
+Use the same menu to set the Wi-Fi country, time zone, refresh intervals,
+departure time format, and whether to show walking time. These settings survive
 a restart. For channels 12 and 13, select the country where the board is used.
 The time zones are sorted by standard UTC offset. When two offsets appear, the
 second is for daylight saving time.
