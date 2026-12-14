@@ -149,9 +149,13 @@ bool fetchLiveDepartures(const Stop &stop, int rows, time_t earliest,
     std::vector<Departure> extra;
     if (fetchDepartures(stop, rows, false, nextPage, earliest, cursor) &&
         readDepartures(nextPage, extra, earliest, missing)) {
+      const auto firstPageSize = departures.size();
       for (auto &row : extra) {
         departures.push_back(std::move(row));
       }
+      std::inplace_merge(departures.begin(), departures.begin() + firstPageSize,
+                         departures.end(),
+                         [](const Departure &a, const Departure &b) { return a.at < b.at; });
     }
   }
   return true;
