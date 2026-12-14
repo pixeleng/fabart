@@ -40,8 +40,7 @@ The Wi-Fi icon shows connection status. The screen marks live estimates as
 `Live` and timetable departures as `Plan`, once per stop when all shown rows
 share a source.
 
-For permanent use, see the [Transitous API policy](https://transitous.org/api/)
-and [data sources](https://transitous.org/sources/).
+Departure data from [Transitous](https://transitous.org/sources/).
 
 ## Offline timetable
 
@@ -49,6 +48,9 @@ While online, the board downloads scheduled departures once an hour and saves
 them to flash. With a valid clock it can show saved departures as `Plan` even
 after a restart. After a complete power loss, `Uhrzeit fehlt` stays on screen
 until the board can set its clock over Wi-Fi.
+
+The clock can drift during extended offline use. Reconnect for time sync to keep
+countdowns accurate.
 
 When offline, the board checks for the configured network once a minute. It
 turns the radio off and enters light sleep between scans and display updates.
