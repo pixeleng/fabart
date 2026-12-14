@@ -269,6 +269,18 @@ void drawSettingsValues() {
     display.fillRect(24 + 24 * offsets[field], 187, 24 * sizes[field] - 4, 3, TFT_BLACK);
   }
 
+  const char *labels[] = {"WLAN-Ländercode", "Zeitzone"};
+  const char *values[] = {draftSettings.country ? COUNTRY_CODES[draftSettings.country] : "Automatisch",
+                         findTimeZone(draftSettings.timeZone)->label};
+  for (size_t i = 0; i < std::size(labels); ++i) {
+    const int y = 206 + 26 * i;
+    drawText(24, y, labels[i], 2, 375);
+    const bool selected = field == ClockEditor::Country + i;
+    if (selected) {
+      display.fillRect(384, y - 2, 392, 20, TFT_BLACK);
+    }
+    drawText(392, y, values[i], 2, 384, false, selected);
+  }
   if (clockEditor.error) {
     drawText(24, 382, clockEditor.error, 2, 752);
   }

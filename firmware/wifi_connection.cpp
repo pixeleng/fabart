@@ -2,6 +2,7 @@
 
 #include <WiFi.h>
 #include <esp_wifi.h>
+#include "board_settings.h"
 #include "settings.h"
 
 WifiState wifiState = WifiState::Offline;
@@ -10,7 +11,7 @@ unsigned long wifiStateSince = 0;
 void wifiConnected() {
   wifiState = WifiState::Connected;
   wifiStateSince = millis();
-  configTzTime(TIME_ZONE, "pool.ntp.org");
+  configTzTime(findTimeZone(boardSettings.timeZone)->rule, "pool.ntp.org");
 }
 
 void beginWifiScan() {
@@ -18,12 +19,11 @@ void beginWifiScan() {
   if (!WIFI_SSID[0] || !WiFi.mode(WIFI_STA)) {
     return;
   }
-#ifdef WIFI_COUNTRY
-  const auto countryError = esp_wifi_set_country_code(WIFI_COUNTRY, false);
+  const auto countryError = esp_wifi_set_country_code(COUNTRY_CODES[boardSettings.country],
+                                                       boardSettings.country == 0);
   if (countryError != ESP_OK) {
     Serial.printf("Wi-Fi country: %s\n", esp_err_to_name(countryError));
   }
-#endif
   WiFi.setAutoReconnect(false);
   WiFi.scanNetworks(true, true, false, 120, 0, WIFI_SSID);
   wifiState = WifiState::Scanning;

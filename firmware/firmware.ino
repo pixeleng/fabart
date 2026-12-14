@@ -8,8 +8,8 @@ static_assert(REFRESH_SECONDS >= 60 && REFRESH_SECONDS <= 86400);
 
 void setup() {
   Serial.begin(115200);
-  setenv("TZ", TIME_ZONE, 1);
-  tzset();
+  loadBoardSettings();
+  setBoardTimeZone(boardSettings.timeZone);
   initControls();
   initDisplay();
   initTimetables();
@@ -40,7 +40,7 @@ void loop() {
   const bool openForMissingTime = planAvailable && now < CLOCK_SET &&
       !clockEditor.active();
   const bool closeAfterSync = now >= CLOCK_SET && clockEditor.active() &&
-      clockEditor.openedForMissingTime && !clockEditor.timeEdited;
+      clockEditor.openedForMissingTime && !clockEditor.timeEdited && draftSettings == boardSettings;
   if (openForMissingTime) {
     openClockEditor(now);
   } else if (closeAfterSync) {

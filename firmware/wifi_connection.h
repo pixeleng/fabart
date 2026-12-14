@@ -8,5 +8,6 @@ enum class WifiState { Offline, Scanning, Connecting, Connected };
 extern WifiState wifiState;
 
 void beginWifiScan();
+void stopWifi();
 void updateWifi();
 extern unsigned long wifiStateSince;
